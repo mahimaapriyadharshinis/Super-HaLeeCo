@@ -295,35 +295,6 @@ haleeco/
 
 <br>
 
-## Roadmap
-
-Shipped:
-
-- [x] SM-2 spaced repetition for Today's Work
-- [x] Automated test suite (Vitest) and CI (GitHub Actions)
-- [x] Company-tagged problem sets, sourced live from a public dataset, with a browse-by-company
-  discovery flow
-- [x] Docker packaging with an optional no-login demo-data seed
-
-Planned:
-
-- [ ] Actually host the public demo somewhere (the Docker image is ready — see
-  [DEPLOY.md](DEPLOY.md) — this just needs a platform account to point at it)
-- [ ] Automatic commit of solved code to a public GitHub repository
-
-<br>
-
-## Notes
-
-- Your LeetCode session and Gemini key are real credentials. `.env` is gitignored and should
-  never be committed. Sessions expire eventually — reconnect to renew.
-- Your LeetCode password is entered directly into LeetCode's own login page inside a real
-  browser window; it is never processed by this application's frontend or backend.
-- Both development servers bind to `127.0.0.1` only and are not exposed on the local network.
-- All data is stored in `server/flashcards.db`. Delete it at any time to reset.
-
-<br>
-
 <div align="center">
 
 Built with Node.js, React, and a preference for keeping data local.
