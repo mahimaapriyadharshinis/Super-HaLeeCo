@@ -4,10 +4,25 @@ import type { TopicAnalysis } from '../api';
 
 export default function AnalysisView() {
   const [data, setData] = useState<TopicAnalysis | null>(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    fetchAnalysis().then(setData);
+    let cancelled = false;
+    fetchAnalysis()
+      .then((res) => {
+        if (!cancelled) setData(res);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load analysis');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  if (error) {
+    return <div className="analysis-view pixel-panel analysis-loading">{error}</div>;
+  }
 
   if (!data) {
     return <div className="analysis-view pixel-panel analysis-loading">Loading analysis…</div>;
@@ -32,7 +47,7 @@ export default function AnalysisView() {
             <div className="analysis-bar-track">
               <div
                 className="analysis-bar-fill"
-                style={{ width: `${Math.max(3, (t.count / maxCount) * 100)}%` }}
+                style={{ width: `${t.count === 0 ? 0 : Math.max(3, (t.count / maxCount) * 100)}%` }}
               />
             </div>
             <span className="analysis-count">{t.count}</span>

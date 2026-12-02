@@ -12,3 +12,13 @@ services:
         value: 0.0.0.0
       - key: DEMO_MODE
         value: true
+      # Optional: without these, flashcards.db is wiped every time the free
+      # tier spins down and back up. Set them to persist your data via
+      # Litestream streaming to a free S3-compatible bucket (e.g. Cloudflare
+      # R2) — see "Making data persist on the free tier" in DEPLOY.md.
+      - key: LITESTREAM_REPLICA_URL
+        sync: false
+      - key: LITESTREAM_ACCESS_KEY_ID
+        sync: false
+      - key: LITESTREAM_SECRET_ACCESS_KEY
+        sync: false

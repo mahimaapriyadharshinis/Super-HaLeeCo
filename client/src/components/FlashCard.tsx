@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js';
 import type { ProblemDetail } from '../api';
@@ -70,18 +70,14 @@ interface Props {
   flipped: boolean;
   onFlip: () => void;
   onSaveCode: (code: string, lang: string) => void;
+  onDelete?: (slug: string) => void;
 }
 
-export default function FlashCard({ problem, flipped, onFlip, onSaveCode }: Props) {
+export default function FlashCard({ problem, flipped, onFlip, onSaveCode, onDelete }: Props) {
   const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [draftCode, setDraftCode] = useState(problem.code);
   const [draftLang, setDraftLang] = useState(problem.lang);
-
-  useEffect(() => {
-    setEditing(false);
-    setDraftCode(problem.code);
-    setDraftLang(problem.lang);
-  }, [problem.slug]);
 
   const cleanHtml = useMemo(
     () => DOMPurify.sanitize(problem.contentHtml || ''),
@@ -220,6 +216,8 @@ export default function FlashCard({ problem, flipped, onFlip, onSaveCode }: Prop
                     className="pixel-btn small edit-code-btn"
                     onClick={(e) => {
                       stopFlip(e);
+                      setDraftCode(problem.code);
+                      setDraftLang(problem.lang);
                       setEditing(true);
                     }}
                   >
@@ -237,6 +235,39 @@ export default function FlashCard({ problem, flipped, onFlip, onSaveCode }: Prop
                     Save code
                   </button>
                 )}
+                {onDelete &&
+                  (confirmDelete ? (
+                    <>
+                      <button
+                        className="pixel-btn small danger-btn"
+                        onClick={(e) => {
+                          stopFlip(e);
+                          onDelete(problem.slug);
+                        }}
+                      >
+                        Confirm delete
+                      </button>
+                      <button
+                        className="pixel-btn small ghost"
+                        onClick={(e) => {
+                          stopFlip(e);
+                          setConfirmDelete(false);
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="pixel-btn small ghost"
+                      onClick={(e) => {
+                        stopFlip(e);
+                        setConfirmDelete(true);
+                      }}
+                    >
+                      Delete
+                    </button>
+                  ))}
               </div>
               <div className="flip-hint">Click card or press space to go back →</div>
             </>

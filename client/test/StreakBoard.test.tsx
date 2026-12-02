@@ -36,4 +36,15 @@ describe('StreakBoard', () => {
     render(<StreakBoard activity={buildActivity({ series: [] })} />);
     expect(screen.getByText('0 pts today')).toBeInTheDocument();
   });
+
+  it('lights up a heatmap cell when points > 0 even if count is 0', () => {
+    const { container } = render(
+      <StreakBoard
+        activity={buildActivity({
+          series: [{ date: '2026-08-25', count: 0, points: 3 }],
+        })}
+      />
+    );
+    expect(container.querySelector('.streak-cell.level-1')).toBeInTheDocument();
+  });
 });

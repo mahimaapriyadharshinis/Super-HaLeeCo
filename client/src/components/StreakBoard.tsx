@@ -4,8 +4,8 @@ interface Props {
   activity: ActivityData | null;
 }
 
-function levelFor(count: number) {
-  if (count <= 0) return 0;
+function levelFor(count: number, points: number) {
+  if (count <= 0 && points <= 0) return 0;
   if (count <= 2) return 1;
   if (count <= 4) return 2;
   return 3;
@@ -31,7 +31,7 @@ export default function StreakBoard({ activity }: Props) {
         {activity.series.map((day) => (
           <span
             key={day.date}
-            className={`streak-cell level-${levelFor(day.count)}`}
+            className={`streak-cell level-${levelFor(day.count, day.points)}`}
             title={`${day.date}: ${day.count} card${day.count === 1 ? '' : 's'} · ${day.points} pts`}
           />
         ))}

@@ -6,7 +6,7 @@ import type { DailySet, ProblemDetail } from '../src/api';
 
 vi.mock('../src/api');
 
-function buildProblem(slug: string, title: string): ProblemDetail {
+function buildProblem(slug: string, title: string, companies: string[] = []): ProblemDetail {
   return {
     slug,
     questionId: '1',
@@ -23,6 +23,7 @@ function buildProblem(slug: string, title: string): ProblemDetail {
     code: 'print(1)',
     syncedAt: 0,
     sourceUrl: 'https://leetcode.com/problems/' + slug,
+    companies,
   };
 }
 
@@ -51,16 +52,32 @@ describe('DailyWork', () => {
     expect(await screen.findByText('Solve: Problem A')).toBeInTheDocument();
   });
 
-  it('marks a card done and advances to the next one', async () => {
+  it('marks a card done, updates progress bar, notifies activity, and advances', async () => {
+    const onActivityChange = vi.fn();
     vi.mocked(api.fetchDailySet).mockResolvedValue(buildSet());
     vi.mocked(api.completeDailyCard).mockResolvedValue(buildSet({ completedSlugs: ['a'] }));
-    render(<DailyWork />);
+    render(<DailyWork onActivityChange={onActivityChange} />);
 
     await screen.findByText('Solve: Problem A');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+
     fireEvent.click(screen.getByText('Mark done → next'));
 
     await waitFor(() => expect(api.completeDailyCard).toHaveBeenCalledWith('a'));
+    expect(onActivityChange).toHaveBeenCalled();
     expect(await screen.findByText('Solve: Problem B')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+  });
+
+  it('finishes gracefully when completed cards have no saved code for quiz', async () => {
+    const codeless = { ...buildProblem('a', 'Problem A'), code: '' };
+    vi.mocked(api.fetchDailySet).mockResolvedValue(
+      buildSet({ slugs: ['a'], completedSlugs: ['a'], cards: [codeless] })
+    );
+    render(<DailyWork />);
+
+    expect(await screen.findByText("Today's work is complete.")).toBeInTheDocument();
+    expect(screen.getByText('Give me more (+7)')).toBeInTheDocument();
   });
 
   it('offers to start the quiz once every card is completed', async () => {
@@ -79,5 +96,16 @@ describe('DailyWork', () => {
     render(<DailyWork />);
 
     expect(await screen.findByText(/No solved problems yet/)).toBeInTheDocument();
+  });
+
+  it('shows company chips when the card has companies', async () => {
+    const cards = [buildProblem('a', 'Problem A', ['Google', 'Meta'])];
+    vi.mocked(api.fetchDailySet).mockResolvedValue(
+      buildSet({ slugs: cards.map((c) => c.slug), cards })
+    );
+    render(<DailyWork />);
+
+    expect(await screen.findByText('Google')).toBeInTheDocument();
+    expect(screen.getByText('Meta')).toBeInTheDocument();
   });
 });

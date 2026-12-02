@@ -70,9 +70,9 @@ to the judges themselves, and optionally to Gemini for solution generation.
 - Manual entry for content from any source
 
 **Studying**
-- **Today's Work** — a daily set of 5 real solves, scheduled by an actual SM-2 spaced-repetition
+- **Today's Work** — a daily set of 7 real solves, scheduled by an actual SM-2 spaced-repetition
   algorithm: cards you get right come back further and further apart, cards you get wrong come
-  back sooner, and a **Give me more (+5)** button extends the same day's set in further batches
+  back sooner, and a **Give me more (+7)** button extends the same day's set in further batches
   whenever you want to keep going
 - A hard, AI-generated multiple-choice quiz on the algorithm and code behind each completed
   card — one question per card, graded automatically, and the grade feeds directly back into

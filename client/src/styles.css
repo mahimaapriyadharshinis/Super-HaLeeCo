@@ -101,6 +101,15 @@ body,
   color: var(--text-dim);
 }
 
+.pixel-btn.danger-btn {
+  color: var(--hard);
+  border-color: var(--hard);
+}
+
+.pixel-btn.danger-btn:hover:not(:disabled) {
+  box-shadow: 0 0 8px rgba(255, 77, 94, 0.4);
+}
+
 /* ---------- Sidebar ---------- */
 .sidebar {
   width: 340px;
@@ -742,9 +751,29 @@ select:focus {
 
 .daily-progress {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.daily-progress-header {
+  display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+}
+
+.daily-progress-track {
+  height: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--neon-dim);
+  overflow: hidden;
+}
+
+.daily-progress-fill {
+  height: 100%;
+  background: var(--neon);
+  box-shadow: 0 0 8px rgba(57, 255, 106, 0.5);
+  transition: width 0.25s ease;
 }
 
 .daily-progress-label {

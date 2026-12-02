@@ -15,53 +15,101 @@ import {
 import { generateQuizQuestion } from './aiGenerate.js';
 import { applySm2 } from './srs.js';
 
-const DAILY_SIZE = 5;
-const EXTRA_BATCH_SIZE = 5;
+const DAILY_SIZE = 7;
+const EXTRA_BATCH_SIZE = 7;
 const POINTS_PER_CARD = 1;
 const POINTS_PER_CORRECT_ANSWER = 2;
 
-// Picks `count` of your real solved problems for review, using SM-2 due
-// dates: cards that are due (or have never been reviewed) come first,
-// ordered most-overdue-first; if fewer than `count` are actually due yet,
-// the remainder is filled from whatever's soonest-due so Today's Work always
-// has a full set to work through. `excludeSlugs` keeps a same-day "give me
-// more" batch from repeating a card already handed out today.
+function shuffle(items) {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// Groups items by topic and round-robins across the groups, so consecutive
+// picks rarely share a topic instead of clustering on whichever topic you
+// happen to have solved the most of.
+function interleaveByTopic(items) {
+  const buckets = new Map();
+  for (const item of items) {
+    if (!buckets.has(item.topic)) buckets.set(item.topic, []);
+    buckets.get(item.topic).push(item);
+  }
+  const queues = [...buckets.values()];
+  const result = [];
+  let remaining = items.length;
+  while (remaining > 0) {
+    for (const queue of queues) {
+      if (queue.length > 0) {
+        result.push(queue.shift());
+        remaining--;
+      }
+    }
+  }
+  return result;
+}
+
+// Merges two already-ordered lists by alternating between them, so the
+// result isn't all of `a` followed by all of `b`.
+function alternate(a, b) {
+  const result = [];
+  const max = Math.max(a.length, b.length);
+  for (let i = 0; i < max; i++) {
+    if (i < a.length) result.push(a[i]);
+    if (i < b.length) result.push(b[i]);
+  }
+  return result;
+}
+
+// Picks `count` of your real solved problems for review. Candidates are
+// split into "new" (never reviewed) and "old" (previously reviewed and due
+// again) pools, each shuffled and interleaved by topic, then alternated
+// together — so a daily set mixes topics and old/new questions instead of
+// clustering on whatever you solved most recently. Falls back to
+// not-yet-due cards if the deck doesn't have enough due today.
+// `excludeSlugs` keeps a same-day "give me more" batch from repeating a
+// card already handed out today.
 function pickDailySlugs(excludeSlugs = [], count = DAILY_SIZE) {
   const solved = listSolvedProblems().filter((p) => !excludeSlugs.includes(p.slug));
   const srsMap = getCardSrsMap();
   const today = todayStr();
 
-  const withDueDate = solved.map((p) => ({ slug: p.slug, dueDate: srsMap.get(p.slug)?.dueDate ?? null }));
-  withDueDate.sort((a, b) => {
-    if (a.dueDate === b.dueDate) return 0;
-    if (a.dueDate === null) return -1;
-    if (b.dueDate === null) return 1;
-    return a.dueDate < b.dueDate ? -1 : 1;
-  });
+  const withMeta = solved.map((p) => ({
+    slug: p.slug,
+    topic: p.tags[0] || 'Untagged',
+    dueDate: srsMap.get(p.slug)?.dueDate ?? null,
+  }));
 
-  const due = withDueDate.filter((p) => p.dueDate === null || p.dueDate <= today);
-  const notYetDue = withDueDate.filter((p) => p.dueDate !== null && p.dueDate > today);
+  const brandNew = withMeta.filter((p) => p.dueDate === null);
+  const dueAgain = withMeta.filter((p) => p.dueDate !== null && p.dueDate <= today);
+  const notYetDue = withMeta.filter((p) => p.dueDate !== null && p.dueDate > today);
 
-  // Shuffle within the due pool so the order isn't perfectly predictable,
-  // then top up with the soonest not-yet-due cards if the deck doesn't have
-  // enough due today.
-  for (let i = due.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [due[i], due[j]] = [due[j], due[i]];
-  }
+  const orderedNew = interleaveByTopic(shuffle(brandNew));
+  const orderedOld = interleaveByTopic(shuffle(dueAgain));
+  const primary = alternate(orderedNew, orderedOld);
+  const fallback = interleaveByTopic(shuffle(notYetDue));
 
-  return [...due, ...notYetDue].slice(0, count).map((c) => c.slug);
+  return [...primary, ...fallback].slice(0, count).map((c) => c.slug);
 }
 
 function hydrate(set) {
   const cards = set.slugs.map((slug) => getProblem(slug)).filter(Boolean);
-  return { ...set, cards };
+  const validSlugs = new Set(cards.map((c) => c.slug));
+  return {
+    ...set,
+    slugs: set.slugs.filter((slug) => validSlugs.has(slug)),
+    completedSlugs: set.completedSlugs.filter((slug) => validSlugs.has(slug)),
+    cards,
+  };
 }
 
 export function getTodaysDailySet() {
   const today = todayStr();
   let set = getDailySet(today);
-  if (!set) {
+  if (!set || set.slugs.length === 0) {
     const slugs = pickDailySlugs();
     set = saveDailySet(today, slugs);
   }
@@ -94,7 +142,7 @@ export function completeDailyCard(slug) {
   const alreadyDone = existing.completedSlugs.includes(slug);
   const updated = markDailyCardComplete(today, slug);
   if (!alreadyDone) {
-    addPoints(today, POINTS_PER_CARD);
+    addPoints(today, POINTS_PER_CARD, 1);
     // Cards with no saved code never get a quiz question (nothing to ask
     // about), so their SM-2 schedule would otherwise never advance past
     // "always due". Bump it here as a neutral pass; everything else gets

@@ -138,7 +138,28 @@ export function updateProblemFields(slug, fields) {
 }
 
 export function deleteProblem(slug) {
-  db.prepare('DELETE FROM problems WHERE slug = ?').run(slug);
+  const remove = db.transaction((targetSlug) => {
+    db.prepare('DELETE FROM problems WHERE slug = ?').run(targetSlug);
+    db.prepare('DELETE FROM card_reviews WHERE slug = ?').run(targetSlug);
+    const dailyRows = db.prepare('SELECT * FROM daily_sets').all();
+    for (const row of dailyRows) {
+      const slugs = JSON.parse(row.slugs).filter((s) => s !== targetSlug);
+      const completedSlugs = JSON.parse(row.completed_slugs).filter((s) => s !== targetSlug);
+      const quiz = row.quiz ? JSON.parse(row.quiz).filter((q) => q.slug !== targetSlug) : null;
+      const quizResults = JSON.parse(row.quiz_results);
+      delete quizResults[targetSlug];
+      db.prepare(
+        'UPDATE daily_sets SET slugs = ?, completed_slugs = ?, quiz = ?, quiz_results = ? WHERE date = ?'
+      ).run(
+        JSON.stringify(slugs),
+        JSON.stringify(completedSlugs),
+        quiz ? JSON.stringify(quiz) : null,
+        JSON.stringify(quizResults),
+        row.date
+      );
+    }
+  });
+  remove(slug);
 }
 
 export function getSubmissionIdForSlug(slug) {
@@ -150,6 +171,10 @@ export function slugExists(slug) {
   return !!db.prepare('SELECT 1 FROM problems WHERE slug = ?').get(slug);
 }
 
+function escapeLike(value) {
+  return String(value).replace(/[\\%_]/g, '\\$&');
+}
+
 export function listProblems({ difficulty, tag, q, source, platform, company } = {}) {
   let sql = `SELECT slug, question_id as questionId, title, difficulty, tags, lang, submitted_at as submittedAt, source, platform, companies
              FROM problems WHERE 1=1`;
@@ -159,12 +184,12 @@ export function listProblems({ difficulty, tag, q, source, platform, company } =
     params.push(difficulty);
   }
   if (tag) {
-    sql += ' AND tags LIKE ?';
-    params.push(`%"${tag}"%`);
+    sql += " AND tags LIKE ? ESCAPE '\\'";
+    params.push(`%"${escapeLike(tag)}"%`);
   }
   if (q) {
-    sql += ' AND title LIKE ?';
-    params.push(`%${q}%`);
+    sql += " AND title LIKE ? ESCAPE '\\'";
+    params.push(`%${escapeLike(q)}%`);
   }
   if (source === 'own') {
     sql += " AND source = 'own'";
@@ -176,8 +201,8 @@ export function listProblems({ difficulty, tag, q, source, platform, company } =
     params.push(platform);
   }
   if (company) {
-    sql += ' AND companies LIKE ?';
-    params.push(`%"${company}"%`);
+    sql += " AND companies LIKE ? ESCAPE '\\'";
+    params.push(`%"${escapeLike(company)}"%`);
   }
   sql += ' ORDER BY title ASC';
   return db.prepare(sql).all(...params).map((row) => ({
@@ -231,7 +256,10 @@ export function listAllCompanies() {
 }
 
 export function listSolvedProblems() {
-  const rows = db.prepare("SELECT slug, tags FROM problems WHERE source = 'own'").all();
+  let rows = db.prepare("SELECT slug, tags FROM problems WHERE source = 'own'").all();
+  if (rows.length === 0) {
+    rows = db.prepare('SELECT slug, tags FROM problems').all();
+  }
   return rows.map((row) => ({ slug: row.slug, tags: JSON.parse(row.tags || '[]') }));
 }
 
@@ -244,8 +272,15 @@ export function allTags() {
   return [...set].sort();
 }
 
+export function formatLocalDate(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function todayStr() {
-  return new Date().toISOString().slice(0, 10);
+  return formatLocalDate(new Date());
 }
 
 export function pingActivity() {
@@ -256,11 +291,13 @@ export function pingActivity() {
   ).run(date);
 }
 
-export function addPoints(date, amount) {
+export function addPoints(date, amount, countDelta = 0) {
   db.prepare(
-    `INSERT INTO activity (date, count, points) VALUES (?, 0, ?)
-     ON CONFLICT(date) DO UPDATE SET points = points + excluded.points`
-  ).run(date, amount);
+    `INSERT INTO activity (date, count, points) VALUES (?, ?, ?)
+     ON CONFLICT(date) DO UPDATE SET
+       count = count + excluded.count,
+       points = points + excluded.points`
+  ).run(date, countDelta, amount);
 }
 
 export function getActivity(days = 140) {
@@ -271,22 +308,24 @@ export function getActivity(days = 140) {
   const series = [];
   const cursor = new Date();
   for (let i = 0; i < days; i++) {
-    const d = cursor.toISOString().slice(0, 10);
+    const d = formatLocalDate(cursor);
     const entry = byDate.get(d);
     series.push({ date: d, count: entry?.count ?? 0, points: entry?.points ?? 0 });
     cursor.setDate(cursor.getDate() - 1);
   }
   series.reverse();
 
+  const isDayActive = (day) => day.count > 0 || day.points > 0;
+
   let currentStreak = 0;
   for (let i = series.length - 1; i >= 0; i--) {
-    if (series[i].count > 0) currentStreak++;
+    if (isDayActive(series[i])) currentStreak++;
     else break;
   }
   // If today has no activity yet, don't zero out yesterday's ongoing streak.
-  if (currentStreak === 0 && series.length > 1 && series[series.length - 1].count === 0) {
+  if (currentStreak === 0 && series.length > 1 && !isDayActive(series[series.length - 1])) {
     let i = series.length - 2;
-    while (i >= 0 && series[i].count > 0) {
+    while (i >= 0 && isDayActive(series[i])) {
       currentStreak++;
       i--;
     }
@@ -295,7 +334,7 @@ export function getActivity(days = 140) {
   let longestStreak = 0;
   let running = 0;
   for (const day of series) {
-    if (day.count > 0) {
+    if (isDayActive(day)) {
       running++;
       longestStreak = Math.max(longestStreak, running);
     } else {
@@ -357,7 +396,8 @@ export function saveDailySet(date, slugs) {
   db.prepare(
     `INSERT INTO daily_sets (date, slugs, completed_slugs, quiz, quiz_results)
      VALUES (?, ?, '[]', NULL, '{}')
-     ON CONFLICT(date) DO NOTHING`
+     ON CONFLICT(date) DO UPDATE SET
+       slugs = CASE WHEN daily_sets.slugs = '[]' THEN excluded.slugs ELSE daily_sets.slugs END`
   ).run(date, JSON.stringify(slugs));
   return getDailySet(date);
 }

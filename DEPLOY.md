@@ -87,6 +87,44 @@ Free-tier web services on Render spin down after 15 minutes idle and take
 ~30-60s to wake back up on the next request — expect that cold-start delay
 the first time you open the link after a while.
 
+## Making data persist on the free tier
+
+By default the SQLite database lives only inside the container's own
+filesystem, so it's wiped on every redeploy **and** every time a Render free
+web service spins down after 15 minutes idle and respins on your next
+visit — that respin is a brand-new container with an empty database, which
+looks exactly like "yesterday's solved problems disappeared." Render's
+persistent disks require a paid plan, so the free-tier fix is
+[Litestream](https://litestream.io): it streams the SQLite file's changes to
+a free S3-compatible bucket in the background and restores from it on
+startup, with zero app code changes. It's already built into the Dockerfile
+(`docker-entrypoint.sh`) — it only activates once you set
+`LITESTREAM_REPLICA_URL`; without it, behavior is unchanged from before.
+
+Cloudflare R2 has a free tier (10GB storage, no egress fees) and works well
+for this:
+
+1. Create an R2 bucket at https://dash.cloudflare.com → R2 → "Create bucket"
+   (any name, e.g. `haleeco-db`).
+2. Create an API token: R2 → "Manage API tokens" → "Create API token" with
+   "Object Read & Write" permission, scoped to that bucket. Copy the Access
+   Key ID and Secret Access Key it gives you — the secret is shown once.
+3. Note your R2 **Account ID** (Cloudflare dashboard sidebar) — you'll need
+   it for the endpoint URL below.
+4. On Render, open your service → Environment, and set:
+   - `LITESTREAM_REPLICA_URL` =
+     `s3://haleeco-db/flashcards.db?endpoint=https://<ACCOUNT_ID>.r2.cloudflarestorage.com&region=auto`
+     (swap in your bucket name and account ID)
+   - `LITESTREAM_ACCESS_KEY_ID` = the Access Key ID from step 2
+   - `LITESTREAM_SECRET_ACCESS_KEY` = the Secret Access Key from step 2
+5. Redeploy. First boot with an empty bucket seeds/creates the DB as usual;
+   from then on every write streams to R2, and any future cold start
+   restores from it before the server starts.
+
+Any other S3-compatible provider (Backblaze B2, AWS S3, MinIO) works the
+same way — just adjust the `LITESTREAM_REPLICA_URL` per
+[Litestream's S3 docs](https://litestream.io/guides/s3/).
+
 ## Known limitation: "Sync Companies" GitHub API rate limit
 
 "Sync Companies" and "Browse by Company" fetch a public dataset's file list

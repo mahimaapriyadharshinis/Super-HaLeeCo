@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import FlashCard from './components/FlashCard';
 import AddCardsPanel from './components/AddCardsPanel';
@@ -17,6 +17,7 @@ import {
   fetchActivity,
   pingActivity,
   updateProblem,
+  deleteProblem,
   fetchAuthStatus,
   startLogin,
   fetchLoginStatus,
@@ -51,7 +52,7 @@ export default function App() {
   const effectiveAiEnabled = aiEnabled || !!geminiKey;
   const [activity, setActivity] = useState<ActivityData | null>(null);
   const [showAddPanel, setShowAddPanel] = useState(false);
-  const [pendingSlug, setPendingSlug] = useState<string | null>(null);
+  const pendingSlugRef = useRef<string | null>(null);
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [loginState, setLoginState] = useState<LoginState | null>(null);
   const [offline, setOffline] = useState(!navigator.onLine);
@@ -76,33 +77,64 @@ export default function App() {
     };
   }, []);
 
+  const refreshActivity = useCallback(() => {
+    fetchActivity()
+      .then(setActivity)
+      .catch(() => {});
+  }, []);
+
   const loadProblems = useCallback(() => {
-    fetchProblems({ difficulty, tag, q: search, source: sourceFilter, company: companyFilter }).then(
-      (list) => {
+    fetchProblems({ difficulty, tag, q: search, source: sourceFilter, company: companyFilter })
+      .then((list) => {
         setProblems(list);
-        if (pendingSlug) {
-          const i = list.findIndex((p) => p.slug === pendingSlug);
-          setPendingSlug(null);
+        const pending = pendingSlugRef.current;
+        if (pending) {
+          pendingSlugRef.current = null;
+          const i = list.findIndex((p) => p.slug === pending);
           if (i >= 0) {
             setIndex(i);
             return;
           }
         }
-        setIndex(0);
-      }
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [difficulty, tag, search, sourceFilter, companyFilter, pendingSlug]);
+        setIndex((prev) => (list.length === 0 ? 0 : Math.min(prev, list.length - 1)));
+      })
+      .catch(() => {});
+  }, [difficulty, tag, search, sourceFilter, companyFilter]);
 
   useEffect(() => {
-    fetchConfig().then((c) => setAiEnabled(c.aiEnabled));
-    fetchActivity().then(setActivity);
-    fetchAuthStatus().then(setAuthStatus);
-    fetchCompanies().then(setCompanies);
-  }, []);
+    setIndex(0);
+  }, [difficulty, tag, search, sourceFilter, companyFilter]);
 
   useEffect(() => {
-    fetchTags().then(setTags);
+    fetchConfig()
+      .then((c) => setAiEnabled(c.aiEnabled))
+      .catch(() => {});
+    refreshActivity();
+    fetchAuthStatus()
+      .then(setAuthStatus)
+      .catch(() => {});
+    fetchCompanies()
+      .then(setCompanies)
+      .catch(() => {});
+  }, [refreshActivity]);
+
+  useEffect(() => {
+    function onFocusOrVisible() {
+      if (document.visibilityState === 'hidden') return;
+      refreshActivity();
+    }
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [refreshActivity]);
+
+  useEffect(() => {
+    fetchTags()
+      .then(setTags)
+      .catch(() => {});
   }, [syncStatus]);
 
   useEffect(() => {
@@ -117,8 +149,20 @@ export default function App() {
       setCurrent(null);
       return;
     }
-    fetchProblem(slug).then(setCurrent);
-    pingActivity().then(setActivity);
+    let cancelled = false;
+    fetchProblem(slug)
+      .then((detail) => {
+        if (!cancelled) setCurrent(detail);
+      })
+      .catch(() => {});
+    pingActivity()
+      .then((act) => {
+        if (!cancelled) setActivity(act);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [problems, index]);
 
   const goNext = useCallback(() => {
@@ -130,15 +174,18 @@ export default function App() {
   }, []);
 
   const shuffle = useCallback(() => {
+    if (problems.length === 0) return;
     setIndex(Math.floor(Math.random() * problems.length));
   }, [problems.length]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (view !== 'deck' || showAddPanel || showKeyModal) return;
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLSelectElement ||
-        e.target instanceof HTMLTextAreaElement
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLButtonElement
       )
         return;
       if (e.code === 'Space') {
@@ -154,7 +201,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [goNext, goPrev, shuffle]);
+  }, [view, showAddPanel, showKeyModal, goNext, goPrev, shuffle]);
 
   async function handleSync() {
     setSyncStatus('running');
@@ -173,8 +220,15 @@ export default function App() {
   }
 
   async function handleConnect() {
-    const s = await startLogin();
-    setLoginState(s);
+    try {
+      const s = await startLogin();
+      setLoginState(s);
+    } catch (err) {
+      setLoginState({
+        status: 'error',
+        message: err instanceof Error ? err.message : 'Failed to start login',
+      });
+    }
   }
 
   function handleManualConnected(auth: AuthStatus) {
@@ -189,12 +243,16 @@ export default function App() {
   useEffect(() => {
     if (loginState?.status !== 'waiting') return;
     const id = setInterval(async () => {
-      const s = await fetchLoginStatus();
-      setLoginState(s);
-      if (s.status === 'success') {
-        const auth = await fetchAuthStatus();
-        setAuthStatus(auth);
-        if (auth.connected) handleSync();
+      try {
+        const s = await fetchLoginStatus();
+        setLoginState(s);
+        if (s.status === 'success') {
+          const auth = await fetchAuthStatus();
+          setAuthStatus(auth);
+          if (auth.connected) handleSync();
+        }
+      } catch {
+        // Ignore transient poll errors while waiting for login
       }
     }, 1500);
     return () => clearInterval(id);
@@ -208,18 +266,34 @@ export default function App() {
 
   function handleImported(slug: string) {
     setShowAddPanel(false);
-    // Don't call loadProblems() here — it would run with this render's
-    // stale (pre-update) pendingSlug closure and jump to index 0. Setting
-    // pendingSlug triggers the debounced reload effect with a fresh
-    // closure that actually finds and jumps to the new card.
-    setPendingSlug(slug);
+    pendingSlugRef.current = slug;
+    loadProblems();
+    fetchTags()
+      .then(setTags)
+      .catch(() => {});
     setView('deck');
   }
 
   async function handleSaveCode(code: string, lang: string) {
     if (!current) return;
-    const updated = await updateProblem(current.slug, { code, lang });
-    setCurrent(updated);
+    try {
+      const updated = await updateProblem(current.slug, { code, lang });
+      setCurrent(updated);
+    } catch {
+      // Preserve editing state / avoid unhandled rejection
+    }
+  }
+
+  async function handleDeleteProblem(slug: string) {
+    try {
+      await deleteProblem(slug);
+      loadProblems();
+      fetchTags()
+        .then(setTags)
+        .catch(() => {});
+    } catch {
+      // Avoid unhandled rejection
+    }
   }
 
   async function handleSyncCompanies() {
@@ -312,7 +386,7 @@ export default function App() {
           {view === 'analysis' ? (
             <AnalysisView />
           ) : view === 'daily' ? (
-            <DailyWork />
+            <DailyWork onActivityChange={refreshActivity} />
           ) : current ? (
             <>
               <div className="deck-controls">
@@ -330,10 +404,12 @@ export default function App() {
                 </button>
               </div>
               <FlashCard
+                key={current.slug}
                 problem={current}
                 flipped={flipped}
                 onFlip={() => setFlipped((f) => !f)}
                 onSaveCode={handleSaveCode}
+                onDelete={handleDeleteProblem}
               />
             </>
           ) : (

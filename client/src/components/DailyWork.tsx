@@ -31,6 +31,14 @@ const LANG_ALIASES: Record<string, string> = {
   php: 'php',
 };
 
+function localTodayStr() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function DailyCard({
   problem,
   onDone,
@@ -40,7 +48,24 @@ function DailyCard({
 }) {
   const [flipped, setFlipped] = useState(false);
 
-  useEffect(() => setFlipped(false), [problem.slug]);
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLButtonElement
+      ) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setFlipped((f) => !f);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const cleanHtml = useMemo(
     () => DOMPurify.sanitize(problem.contentHtml || ''),
@@ -79,6 +104,20 @@ function DailyCard({
               </span>
             ))}
           </div>
+          {problem.companies.length > 0 && (
+            <div className="company-row">
+              {problem.companies.slice(0, 8).map((c) => (
+                <span key={c} className="company-chip">
+                  {c}
+                </span>
+              ))}
+              {problem.companies.length > 8 && (
+                <span className="company-chip company-chip-more">
+                  +{problem.companies.length - 8} more
+                </span>
+              )}
+            </div>
+          )}
           <div className="problem-content" dangerouslySetInnerHTML={{ __html: cleanHtml }} />
           <div className="flip-hint">Click card or press space to reveal the code →</div>
         </div>
@@ -118,38 +157,146 @@ function DailyCard({
   );
 }
 
-export default function DailyWork() {
+function QuizBox({
+  item,
+  index,
+  total,
+  onAnswered,
+  onAdvance,
+  onError,
+}: {
+  item: QuizItem;
+  index: number;
+  total: number;
+  onAnswered: (slug: string) => void;
+  onAdvance: (nextSet: DailySet) => void;
+  onError: (msg: string) => void;
+}) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const [pendingSet, setPendingSet] = useState<DailySet | null>(null);
+
+  async function handleSelectOption(optionIndex: number) {
+    if (selected !== null) return;
+    setSelected(optionIndex);
+    try {
+      const updated = await answerDailyQuiz(item.slug, optionIndex === item.correctIndex);
+      setPendingSet(updated);
+      onAnswered(item.slug);
+    } catch (err) {
+      setSelected(null);
+      onError(err instanceof Error ? err.message : 'Failed to record answer');
+    }
+  }
+
+  return (
+    <div className="pixel-panel quiz-box">
+      <div className="quiz-header">
+        <span>
+          Question {index + 1} / {total}
+        </span>
+        <span className="lang-badge">{item.title}</span>
+      </div>
+      <p className="quiz-question">{item.question}</p>
+      <div className="quiz-options">
+        {item.options.map((option, i) => {
+          let cls = 'quiz-option';
+          if (selected !== null) {
+            if (i === item.correctIndex) cls += ' correct';
+            else if (i === selected) cls += ' incorrect';
+          }
+          return (
+            <button
+              key={i}
+              className={cls}
+              disabled={selected !== null}
+              onClick={() => handleSelectOption(i)}
+            >
+              <span className="quiz-option-letter">{String.fromCharCode(65 + i)}</span>
+              {option}
+            </button>
+          );
+        })}
+      </div>
+      {selected !== null && (
+        <>
+          <p className="quiz-answer">{item.explanation}</p>
+          <button
+            className="pixel-btn accent"
+            onClick={() => pendingSet && onAdvance(pendingSet)}
+            disabled={!pendingSet}
+          >
+            {pendingSet ? 'Next question' : 'Saving…'}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function DailyWork({ onActivityChange }: { onActivityChange?: () => void }) {
   const [dailySet, setDailySet] = useState<DailySet | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [quizLoading, setQuizLoading] = useState(false);
   const [moreLoading, setMoreLoading] = useState(false);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [pendingSet, setPendingSet] = useState<DailySet | null>(null);
+  const [pendingAnswerSlug, setPendingAnswerSlug] = useState<string | null>(null);
 
   const quiz = dailySet?.quiz ?? [];
   const quizCoveredSlugs = new Set(quiz.map((q) => q.slug));
+  const quizEligibleSlugs = new Set(
+    (dailySet?.cards ?? []).filter((c) => Boolean(c.code?.trim())).map((c) => c.slug)
+  );
   const pendingQuizSlugs = dailySet
-    ? dailySet.completedSlugs.filter((slug) => !quizCoveredSlugs.has(slug))
+    ? dailySet.completedSlugs.filter(
+        (slug) => quizEligibleSlugs.has(slug) && !quizCoveredSlugs.has(slug)
+      )
     : [];
   const quizIndex = quiz.findIndex((q) => dailySet?.quizResults[q.slug] === undefined);
 
   useEffect(() => {
-    setSelected(null);
-    setPendingSet(null);
-  }, [quizIndex]);
-
-  useEffect(() => {
+    let cancelled = false;
     fetchDailySet()
-      .then(setDailySet)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'))
-      .finally(() => setLoading(false));
+      .then((set) => {
+        if (!cancelled) setDailySet(set);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
+  useEffect(() => {
+    function checkDayRollover() {
+      if (document.visibilityState === 'hidden') return;
+      if (dailySet && dailySet.date !== localTodayStr()) {
+        fetchDailySet()
+          .then((fresh) => {
+            setDailySet(fresh);
+            setPendingAnswerSlug(null);
+            onActivityChange?.();
+          })
+          .catch(() => {});
+      }
+    }
+    window.addEventListener('focus', checkDayRollover);
+    document.addEventListener('visibilitychange', checkDayRollover);
+    return () => {
+      window.removeEventListener('focus', checkDayRollover);
+      document.removeEventListener('visibilitychange', checkDayRollover);
+    };
+  }, [dailySet, onActivityChange]);
+
   async function handleCardDone(slug: string) {
+    setError('');
     try {
       const updated = await completeDailyCard(slug);
       setDailySet(updated);
+      onActivityChange?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to mark card complete');
     }
@@ -159,28 +306,13 @@ export default function DailyWork() {
     setQuizLoading(true);
     setError('');
     try {
-      const quiz = await fetchDailyQuiz();
-      setDailySet((prev) => (prev ? { ...prev, quiz } : prev));
+      const generated = await fetchDailyQuiz();
+      setDailySet((prev) => (prev ? { ...prev, quiz: generated } : prev));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate quiz');
     } finally {
       setQuizLoading(false);
     }
-  }
-
-  async function handleSelectOption(item: QuizItem, index: number) {
-    if (selected !== null) return;
-    setSelected(index);
-    try {
-      const updated = await answerDailyQuiz(item.slug, index === item.correctIndex);
-      setPendingSet(updated);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to record answer');
-    }
-  }
-
-  function handleNextQuestion() {
-    if (pendingSet) setDailySet(pendingSet);
   }
 
   async function handleGiveMeMore() {
@@ -189,6 +321,8 @@ export default function DailyWork() {
     try {
       const updated = await addMoreDailyCards();
       setDailySet(updated);
+      setPendingAnswerSlug(null);
+      onActivityChange?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add more cards');
     } finally {
@@ -212,25 +346,48 @@ export default function DailyWork() {
     );
   }
 
+  const answeredQuizCount = new Set([
+    ...Object.keys(dailySet.quizResults),
+    ...(pendingAnswerSlug ? [pendingAnswerSlug] : []),
+  ]).size;
+  const totalSteps = dailySet.slugs.length + quiz.length;
+  const doneSteps = dailySet.completedSlugs.length + answeredQuizCount;
+  const progressPct = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : 0;
+
   return (
     <div className="daily-work">
       <div className="daily-progress pixel-panel">
-        <span className="daily-progress-label">TODAY'S WORK</span>
-        <span className="daily-progress-count">
-          {dailySet.completedSlugs.length} / {dailySet.slugs.length} cards
-          {quiz.length > 0 && (
-            <>
-              {' '}
-              · quiz {Object.keys(dailySet.quizResults).length} / {quiz.length}
-            </>
-          )}
-        </span>
+        <div className="daily-progress-header">
+          <span className="daily-progress-label">TODAY'S WORK</span>
+          <span className="daily-progress-count">
+            {dailySet.completedSlugs.length} / {dailySet.slugs.length} cards
+            {quiz.length > 0 && (
+              <>
+                {' '}
+                · quiz {answeredQuizCount} / {quiz.length}
+              </>
+            )}
+          </span>
+        </div>
+        <div
+          className="daily-progress-track"
+          role="progressbar"
+          aria-valuenow={progressPct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div className="daily-progress-fill" style={{ width: `${progressPct}%` }} />
+        </div>
       </div>
 
       {error && <div className="login-message login-error">{error}</div>}
 
       {!cardsDone && remaining[0] && (
-        <DailyCard problem={remaining[0]} onDone={() => handleCardDone(remaining[0].slug)} />
+        <DailyCard
+          key={remaining[0].slug}
+          problem={remaining[0]}
+          onDone={() => handleCardDone(remaining[0].slug)}
+        />
       )}
 
       {cardsDone && pendingQuizSlugs.length > 0 && (
@@ -244,57 +401,38 @@ export default function DailyWork() {
       )}
 
       {cardsDone && pendingQuizSlugs.length === 0 && quizIndex !== -1 && (
-        <div className="pixel-panel quiz-box">
-          <div className="quiz-header">
-            <span>
-              Question {quizIndex + 1} / {quiz.length}
-            </span>
-            <span className="lang-badge">{quiz[quizIndex].title}</span>
-          </div>
-          <p className="quiz-question">{quiz[quizIndex].question}</p>
-          <div className="quiz-options">
-            {quiz[quizIndex].options.map((option, i) => {
-              const item = quiz[quizIndex];
-              let cls = 'quiz-option';
-              if (selected !== null) {
-                if (i === item.correctIndex) cls += ' correct';
-                else if (i === selected) cls += ' incorrect';
-              }
-              return (
-                <button
-                  key={i}
-                  className={cls}
-                  disabled={selected !== null}
-                  onClick={() => handleSelectOption(item, i)}
-                >
-                  <span className="quiz-option-letter">{String.fromCharCode(65 + i)}</span>
-                  {option}
-                </button>
-              );
-            })}
-          </div>
-          {selected !== null && (
-            <>
-              <p className="quiz-answer">{quiz[quizIndex].explanation}</p>
-              <button className="pixel-btn accent" onClick={handleNextQuestion} disabled={!pendingSet}>
-                {pendingSet ? 'Next question' : 'Saving…'}
-              </button>
-            </>
-          )}
-        </div>
+        <QuizBox
+          key={quiz[quizIndex].slug}
+          item={quiz[quizIndex]}
+          index={quizIndex}
+          total={quiz.length}
+          onAnswered={(slug) => {
+            setPendingAnswerSlug(slug);
+            onActivityChange?.();
+          }}
+          onAdvance={(nextSet) => {
+            setPendingAnswerSlug(null);
+            setDailySet(nextSet);
+          }}
+          onError={setError}
+        />
       )}
 
-      {cardsDone && pendingQuizSlugs.length === 0 && quizIndex === -1 && quiz.length > 0 && (
+      {cardsDone && pendingQuizSlugs.length === 0 && quizIndex === -1 && (
         <div className="pixel-panel daily-summary">
           <p>Today's work is complete.</p>
-          <p>
-            {Object.values(dailySet.quizResults).filter(Boolean).length} / {quiz.length} quiz
-            questions correct.
-          </p>
+          {quiz.length > 0 && (
+            <p>
+              {Object.values(dailySet.quizResults).filter(Boolean).length} / {quiz.length} quiz
+              questions correct.
+            </p>
+          )}
           <button className="pixel-btn accent" onClick={handleGiveMeMore} disabled={moreLoading}>
-            {moreLoading ? 'Fetching more…' : 'Give me more (+5)'}
+            {moreLoading ? 'Fetching more…' : 'Give me more (+7)'}
           </button>
-          <p className="daily-summary-hint">Or come back tomorrow for a fresh 5 — nothing repeats within 10 days.</p>
+          <p className="daily-summary-hint">
+            Or come back tomorrow for a fresh 7 — nothing repeats within 10 days.
+          </p>
         </div>
       )}
     </div>
