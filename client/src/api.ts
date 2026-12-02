@@ -14,6 +14,7 @@ export interface ProblemSummary {
   source: Source;
   platform: Platform | 'manual';
   companies: string[];
+  bookmarkCategory: string | null;
 }
 
 export interface ProblemDetail extends ProblemSummary {
@@ -110,6 +111,7 @@ export function fetchProblems(params: {
   q?: string;
   source?: 'own' | 'public' | '';
   company?: string;
+  bookmark?: string;
 }) {
   const search = new URLSearchParams();
   if (params.difficulty) search.set('difficulty', params.difficulty);
@@ -117,7 +119,12 @@ export function fetchProblems(params: {
   if (params.q) search.set('q', params.q);
   if (params.source) search.set('source', params.source);
   if (params.company) search.set('company', params.company);
+  if (params.bookmark) search.set('bookmark', params.bookmark);
   return fetch(`/api/problems?${search}`).then((r) => json<ProblemSummary[]>(r));
+}
+
+export function fetchBookmarkCategories() {
+  return fetch('/api/bookmarks/categories').then((r) => json<string[]>(r));
 }
 
 export function fetchCompanies() {

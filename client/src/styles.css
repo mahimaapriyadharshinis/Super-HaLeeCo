@@ -1260,3 +1260,134 @@ select:focus {
 .analysis-all-tags {
   margin-top: 0;
 }
+
+/* ---------- Pixel Loader ---------- */
+.pixel-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 20px 12px;
+}
+
+.pixel-loader-svg {
+  display: block;
+}
+
+.pixel-spoke {
+  fill: #143d22;
+  animation: pixel-spoke-cycle 0.8s steps(1, end) infinite;
+}
+
+.pixel-spoke-0 { animation-delay: 0s; }
+.pixel-spoke-1 { animation-delay: -0.7s; }
+.pixel-spoke-2 { animation-delay: -0.6s; }
+.pixel-spoke-3 { animation-delay: -0.5s; }
+.pixel-spoke-4 { animation-delay: -0.4s; }
+.pixel-spoke-5 { animation-delay: -0.3s; }
+.pixel-spoke-6 { animation-delay: -0.2s; }
+.pixel-spoke-7 { animation-delay: -0.1s; }
+
+@keyframes pixel-spoke-cycle {
+  0%   { fill: #b8ffd6; }
+  12.5%{ fill: #39ff6a; }
+  25%  { fill: #29cc54; }
+  37.5%{ fill: #1f8a3f; }
+  50%  { fill: #185c2d; }
+  62.5%{ fill: #143d22; }
+  75%  { fill: #12331c; }
+  87.5%{ fill: #144525; }
+}
+
+.pixel-loader-label {
+  font-family: var(--pixel-font);
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: var(--neon);
+  text-shadow: 0 0 8px rgba(57, 255, 106, 0.5);
+}
+
+.pixel-loader-subtext {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* ---------- Bookmarks ---------- */
+.bookmark-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.bookmark-btn {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 3px 9px;
+  background: var(--panel-2);
+  border: 1px solid var(--neon-dim);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.bookmark-btn:hover {
+  border-color: var(--neon);
+  color: var(--neon);
+}
+
+.bookmark-btn.is-bookmarked {
+  border-color: var(--medium);
+  color: var(--medium);
+  background: rgba(255, 210, 63, 0.08);
+}
+
+.bookmark-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 25;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--panel);
+}
+
+.bookmark-popover-title {
+  font-family: var(--pixel-font);
+  font-size: 9px;
+  color: var(--neon);
+}
+
+.bookmark-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.bookmark-choices .filter-chip {
+  flex: 0 1 auto;
+  padding: 4px 8px;
+  font-size: 10px;
+}
+
+.bookmark-custom-form {
+  display: flex;
+  gap: 6px;
+}
+
+.bookmark-custom-form input {
+  flex: 1;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+.bookmark-remove {
+  align-self: flex-start;
+  color: var(--hard);
+}
+
+.bookmark-star {
+  color: var(--medium);
+  font-size: 11px;
+  flex-shrink: 0;
+}

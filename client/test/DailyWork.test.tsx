@@ -24,6 +24,7 @@ function buildProblem(slug: string, title: string, companies: string[] = []): Pr
     syncedAt: 0,
     sourceUrl: 'https://leetcode.com/problems/' + slug,
     companies,
+    bookmarkCategory: null,
   };
 }
 
@@ -107,5 +108,40 @@ describe('DailyWork', () => {
 
     expect(await screen.findByText('Google')).toBeInTheDocument();
     expect(screen.getByText('Meta')).toBeInTheDocument();
+  });
+
+  it('shows the pixel LOADING.. indicator while quiz questions are generating', async () => {
+    vi.mocked(api.fetchDailySet).mockResolvedValue(
+      buildSet({ completedSlugs: ['a', 'b'] })
+    );
+    let resolveQuiz!: (q: api.QuizItem[]) => void;
+    vi.mocked(api.fetchDailyQuiz).mockImplementation(
+      () => new Promise<api.QuizItem[]>((res) => { resolveQuiz = res; })
+    );
+    render(<DailyWork />);
+
+    fireEvent.click(await screen.findByText('Start quiz'));
+    expect(await screen.findByRole('status', { name: 'LOADING..' })).toBeInTheDocument();
+    expect(screen.getByText('LOADING..')).toBeInTheDocument();
+
+    resolveQuiz([
+      {
+        slug: 'a',
+        title: 'Problem A',
+        question: 'What complexity?',
+        options: ['O(1)', 'O(n)', 'O(n log n)', 'O(n^2)'],
+        correctIndex: 1,
+        explanation: 'Single pass.',
+      },
+      {
+        slug: 'b',
+        title: 'Problem B',
+        question: 'Which structure?',
+        options: ['Stack', 'Queue', 'Heap', 'Trie'],
+        correctIndex: 0,
+        explanation: 'LIFO order.',
+      },
+    ]);
+    expect(await screen.findByText('What complexity?')).toBeInTheDocument();
   });
 });

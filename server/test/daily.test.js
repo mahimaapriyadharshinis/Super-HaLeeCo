@@ -173,6 +173,28 @@ describe('edge cases and cleanup', () => {
     expect(after.slugs).toEqual(['keep-me']);
     expect(db.getCardSrsMap().has('delete-me')).toBe(false);
   });
+
+  it('bookmarks problems by category, filters by category, and preserves bookmarks on upsert', () => {
+    seedSolved('two-sum', 'Two Sum');
+    seedSolved('valid-parentheses', 'Valid Parentheses');
+
+    db.updateProblemFields('two-sum', { bookmarkCategory: 'Revise' });
+    db.updateProblemFields('valid-parentheses', { bookmarkCategory: 'Tricky' });
+
+    expect(db.listBookmarkCategories()).toEqual(['Revise', 'Tricky']);
+    expect(db.listProblems({ bookmark: '__all__' }).map((p) => p.slug).sort()).toEqual([
+      'two-sum',
+      'valid-parentheses',
+    ]);
+    expect(db.listProblems({ bookmark: 'Revise' }).map((p) => p.slug)).toEqual(['two-sum']);
+
+    // Re-syncing the problem should not wipe its bookmark category
+    seedSolved('two-sum', 'Two Sum');
+    expect(db.getProblem('two-sum').bookmarkCategory).toBe('Revise');
+
+    db.updateProblemFields('two-sum', { bookmarkCategory: null });
+    expect(db.listBookmarkCategories()).toEqual(['Tricky']);
+  });
 });
 
 describe('SM-2 rotation over multiple days', () => {

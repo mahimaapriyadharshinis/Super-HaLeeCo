@@ -23,6 +23,7 @@ import {
   fetchLoginStatus,
   fetchCompanies,
   syncCompanyTags,
+  fetchBookmarkCategories,
 } from './api';
 import type { ProblemSummary, ProblemDetail, ActivityData, AuthStatus, LoginState } from './api';
 import './styles.css';
@@ -37,6 +38,8 @@ export default function App() {
   const [sourceFilter, setSourceFilter] = useState<'own' | 'public' | ''>('');
   const [companyFilter, setCompanyFilter] = useState('');
   const [companies, setCompanies] = useState<string[]>([]);
+  const [bookmarkFilter, setBookmarkFilter] = useState('');
+  const [bookmarkCategories, setBookmarkCategories] = useState<string[]>([]);
   const [companySyncStatus, setCompanySyncStatus] = useState<'idle' | 'running' | 'done' | 'error'>(
     'idle'
   );
@@ -84,7 +87,14 @@ export default function App() {
   }, []);
 
   const loadProblems = useCallback(() => {
-    fetchProblems({ difficulty, tag, q: search, source: sourceFilter, company: companyFilter })
+    fetchProblems({
+      difficulty,
+      tag,
+      q: search,
+      source: sourceFilter,
+      company: companyFilter,
+      bookmark: bookmarkFilter,
+    })
       .then((list) => {
         setProblems(list);
         const pending = pendingSlugRef.current;
@@ -99,11 +109,11 @@ export default function App() {
         setIndex((prev) => (list.length === 0 ? 0 : Math.min(prev, list.length - 1)));
       })
       .catch(() => {});
-  }, [difficulty, tag, search, sourceFilter, companyFilter]);
+  }, [difficulty, tag, search, sourceFilter, companyFilter, bookmarkFilter]);
 
   useEffect(() => {
     setIndex(0);
-  }, [difficulty, tag, search, sourceFilter, companyFilter]);
+  }, [difficulty, tag, search, sourceFilter, companyFilter, bookmarkFilter]);
 
   useEffect(() => {
     fetchConfig()
@@ -115,6 +125,9 @@ export default function App() {
       .catch(() => {});
     fetchCompanies()
       .then(setCompanies)
+      .catch(() => {});
+    fetchBookmarkCategories()
+      .then(setBookmarkCategories)
       .catch(() => {});
   }, [refreshActivity]);
 
@@ -291,6 +304,27 @@ export default function App() {
       fetchTags()
         .then(setTags)
         .catch(() => {});
+      fetchBookmarkCategories()
+        .then(setBookmarkCategories)
+        .catch(() => {});
+    } catch {
+      // Avoid unhandled rejection
+    }
+  }
+
+  async function handleBookmark(slug: string, category: string | null) {
+    try {
+      const updated = await updateProblem(slug, { bookmarkCategory: category });
+      if (current?.slug === slug) setCurrent(updated);
+      setProblems((prev) =>
+        prev.map((p) =>
+          p.slug === slug ? { ...p, bookmarkCategory: updated.bookmarkCategory } : p
+        )
+      );
+      if (bookmarkFilter) loadProblems();
+      fetchBookmarkCategories()
+        .then(setBookmarkCategories)
+        .catch(() => {});
     } catch {
       // Avoid unhandled rejection
     }
@@ -339,10 +373,12 @@ export default function App() {
         problems={problems}
         tags={tags}
         companies={companies}
+        bookmarkCategories={bookmarkCategories}
         search={search}
         difficulty={difficulty}
         tag={tag}
         companyFilter={companyFilter}
+        bookmarkFilter={bookmarkFilter}
         sourceFilter={sourceFilter}
         currentSlug={problems[index]?.slug}
         syncStatus={syncStatus}
@@ -357,6 +393,7 @@ export default function App() {
         onDifficultyChange={setDifficulty}
         onTagChange={setTag}
         onCompanyFilterChange={setCompanyFilter}
+        onBookmarkFilterChange={setBookmarkFilter}
         onSourceFilterChange={setSourceFilter}
         onSelect={(slug) => {
           setView('deck');
@@ -386,7 +423,11 @@ export default function App() {
           {view === 'analysis' ? (
             <AnalysisView />
           ) : view === 'daily' ? (
-            <DailyWork onActivityChange={refreshActivity} />
+            <DailyWork
+              onActivityChange={refreshActivity}
+              bookmarkCategories={bookmarkCategories}
+              onBookmark={handleBookmark}
+            />
           ) : current ? (
             <>
               <div className="deck-controls">
@@ -410,6 +451,8 @@ export default function App() {
                 onFlip={() => setFlipped((f) => !f)}
                 onSaveCode={handleSaveCode}
                 onDelete={handleDeleteProblem}
+                bookmarkCategories={bookmarkCategories}
+                onBookmark={handleBookmark}
               />
             </>
           ) : (

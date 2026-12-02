@@ -17,6 +17,7 @@ import {
   setProblemCompanies,
   listAllCompanies,
   getAllLeetCodeSlugs,
+  listBookmarkCategories,
 } from './db.js';
 import { buildCompanySlugMap, listCompanyCatalog, fetchCompanyProblems } from './companyTagsClient.js';
 import { runSync } from './sync.js';
@@ -111,8 +112,12 @@ app.post('/api/auth/manual', async (req, res) => {
 });
 
 app.get('/api/problems', (req, res) => {
-  const { difficulty, tag, q, source, company } = req.query;
-  res.json(listProblems({ difficulty, tag, q, source, company }));
+  const { difficulty, tag, q, source, company, bookmark } = req.query;
+  res.json(listProblems({ difficulty, tag, q, source, company, bookmark }));
+});
+
+app.get('/api/bookmarks/categories', (_req, res) => {
+  res.json(listBookmarkCategories());
 });
 
 app.get('/api/companies', (_req, res) => {

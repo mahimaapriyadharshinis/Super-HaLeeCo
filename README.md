@@ -4,7 +4,7 @@
 
 ![Node](https://img.shields.io/badge/node-%3E=18-39FF6A?style=for-the-badge&logo=nodedotjs&logoColor=39FF6A&labelColor=000000)
 ![React](https://img.shields.io/badge/react-19-39FF6A?style=for-the-badge&logo=react&logoColor=39FF6A&labelColor=000000)
-![TypeScript](https://img.shields.io/badge/typescript-5-39FF6A?style=for-the-badge&logo=typescript&logoColor=39FF6A&labelColor=000000)
+![TypeScript](https://img.shields.io/badge/typescript-6-39FF6A?style=for-the-badge&logo=typescript&logoColor=39FF6A&labelColor=000000)
 ![Vite](https://img.shields.io/badge/vite-8-39FF6A?style=for-the-badge&logo=vite&logoColor=39FF6A&labelColor=000000)
 ![Express](https://img.shields.io/badge/express-4-39FF6A?style=for-the-badge&logo=express&logoColor=39FF6A&labelColor=000000)
 ![SQLite](https://img.shields.io/badge/sqlite-local-39FF6A?style=for-the-badge&logo=sqlite&logoColor=39FF6A&labelColor=000000)
@@ -70,25 +70,29 @@ to the judges themselves, and optionally to Gemini for solution generation.
 - Manual entry for content from any source
 
 **Studying**
-- **Today's Work** — a daily set of 7 real solves, scheduled by an actual SM-2 spaced-repetition
-  algorithm: cards you get right come back further and further apart, cards you get wrong come
-  back sooner, and a **Give me more (+7)** button extends the same day's set in further batches
-  whenever you want to keep going
+- **Today's Work** — a daily set of 7 real solves with a live progress bar, scheduled by an
+  actual SM-2 spaced-repetition algorithm: cards you get right come back further and further
+  apart, cards you get wrong come back sooner, and a **Give me more (+7)** button extends the
+  same day's set in further batches whenever you want to keep going
 - A hard, AI-generated multiple-choice quiz on the algorithm and code behind each completed
   card — one question per card, graded automatically, and the grade feeds directly back into
   that card's SM-2 schedule
+- Bookmarks by category — tag any Deck or Today's Work card under built-in (`Revise`,
+  `Tricky`, `Interview`, `Favorites`) or custom categories and filter by them in the sidebar
 - Topic Analysis — every core DSA topic plotted against how many times you've solved
   something tagged with it, so gaps are visible at a glance
 - Streak tracking with a contribution-graph-style heatmap, plus a running points total per
   day from completed cards and correct quiz answers
-- Inline code editor, one-click code download, and a direct link back to the original problem
+- Inline code editor, one-click code download, card deletion, and a direct link back to the
+  original problem
 - Full keyboard navigation
 - Offline-aware — reviewing a saved deck needs no internet connection; the app is explicit
   about which actions do
 
 **Engineering**
 - Fully local: SQLite on disk, both dev servers bound to loopback only
-- Filterable by source, difficulty, tag, company, or title across the entire deck
+- Filterable by source, difficulty, tag, company, bookmark category, or title across the
+  entire deck
 - Collapsible sidebar layout
 - Automated tests (Vitest, backend logic + frontend components) and CI on every push
 - Optional single-container Docker deploy with a no-login demo-data seed — see
@@ -190,8 +194,9 @@ one-command Docker build that seeds a small no-login demo deck instead.
 ## Testing
 
 ```bash
-npm test -w server   # SM-2 scheduling, daily-set rotation, points — Vitest
-npm test -w client   # component behavior — Vitest + Testing Library
+npm test -w server    # SM-2 scheduling, daily-set rotation, bookmarks, points — Vitest
+npm test -w client    # component behavior — Vitest + Testing Library
+npm run lint -w client # oxlint static checks
 ```
 
 Both run automatically on every push via GitHub Actions
@@ -204,9 +209,9 @@ client type-check and production build.
 
 | Key | Action |
 |---|---|
-| `Space` | Flip the current card |
-| `→` | Next card |
-| `←` | Previous card |
+| `Space` | Flip the current card (Deck and Today's Work) |
+| `→` | Next card (Deck) |
+| `←` | Previous card (Deck) |
 | `S` | Shuffle to a random card in the current filtered deck |
 
 <br>
@@ -262,13 +267,17 @@ haleeco/
 │   ├── src/
 │   │   ├── App.tsx
 │   │   ├── api.ts
+│   │   ├── geminiKey.ts
 │   │   └── components/
 │   │       ├── LandingPage.tsx
 │   │       ├── Sidebar.tsx
 │   │       ├── FlashCard.tsx
 │   │       ├── DailyWork.tsx
+│   │       ├── BookmarkButton.tsx
+│   │       ├── PixelLoader.tsx
 │   │       ├── ErrorBoundary.tsx
 │   │       ├── AddCardsPanel.tsx
+│   │       ├── GeminiKeyModal.tsx
 │   │       ├── AnalysisView.tsx
 │   │       ├── StreakBoard.tsx
 │   │       └── ManualConnect.tsx
@@ -276,6 +285,9 @@ haleeco/
 ├── .github/workflows/ci.yml
 ├── docs/screenshots/
 ├── Dockerfile
+├── docker-entrypoint.sh
+├── litestream.yml
+├── render.yaml
 ├── DEPLOY.md
 ├── .env.example
 └── README.md

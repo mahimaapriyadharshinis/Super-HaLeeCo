@@ -9,6 +9,8 @@ import {
   answerDailyQuiz,
 } from '../api';
 import type { DailySet, ProblemDetail, QuizItem } from '../api';
+import PixelLoader from './PixelLoader';
+import BookmarkButton from './BookmarkButton';
 
 const LANG_ALIASES: Record<string, string> = {
   python3: 'python',
@@ -42,9 +44,13 @@ function localTodayStr() {
 function DailyCard({
   problem,
   onDone,
+  bookmarkCategories = [],
+  onBookmark,
 }: {
   problem: ProblemDetail;
   onDone: () => void;
+  bookmarkCategories?: string[];
+  onBookmark?: (slug: string, category: string | null) => Promise<void> | void;
 }) {
   const [flipped, setFlipped] = useState(false);
 
@@ -103,6 +109,14 @@ function DailyCard({
                 {t}
               </span>
             ))}
+            {onBookmark && (
+              <BookmarkButton
+                slug={problem.slug}
+                category={problem.bookmarkCategory}
+                existingCategories={bookmarkCategories}
+                onSave={onBookmark}
+              />
+            )}
           </div>
           {problem.companies.length > 0 && (
             <div className="company-row">
@@ -233,7 +247,15 @@ function QuizBox({
   );
 }
 
-export default function DailyWork({ onActivityChange }: { onActivityChange?: () => void }) {
+export default function DailyWork({
+  onActivityChange,
+  bookmarkCategories = [],
+  onBookmark,
+}: {
+  onActivityChange?: () => void;
+  bookmarkCategories?: string[];
+  onBookmark?: (slug: string, category: string | null) => Promise<void> | void;
+}) {
   const [dailySet, setDailySet] = useState<DailySet | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -330,7 +352,28 @@ export default function DailyWork({ onActivityChange }: { onActivityChange?: () 
     }
   }
 
-  if (loading) return <div className="empty-main">Loading today's work…</div>;
+  async function handleCardBookmark(slug: string, category: string | null) {
+    if (!onBookmark) return;
+    await onBookmark(slug, category);
+    setDailySet((prev) =>
+      prev
+        ? {
+            ...prev,
+            cards: prev.cards.map((c) =>
+              c.slug === slug ? { ...c, bookmarkCategory: category } : c
+            ),
+          }
+        : prev
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="empty-main">
+        <PixelLoader label="LOADING.." subtext="Building today's set" />
+      </div>
+    );
+  }
   if (error && !dailySet) return <div className="empty-main">{error}</div>;
   if (!dailySet) return null;
 
@@ -387,20 +430,12 @@ export default function DailyWork({ onActivityChange }: { onActivityChange?: () 
           key={remaining[0].slug}
           problem={remaining[0]}
           onDone={() => handleCardDone(remaining[0].slug)}
+          bookmarkCategories={bookmarkCategories}
+          onBookmark={onBookmark ? handleCardBookmark : undefined}
         />
       )}
 
-      {cardsDone && pendingQuizSlugs.length > 0 && (
-        <div className="pixel-panel daily-summary">
-          <p>All {dailySet.slugs.length} cards done for today.</p>
-          <p>Next: a hard quiz on the algorithm and code behind each one.</p>
-          <button className="pixel-btn accent" onClick={handleStartQuiz} disabled={quizLoading}>
-            {quizLoading ? 'Generating quiz…' : 'Start quiz'}
-          </button>
-        </div>
-      )}
-
-      {cardsDone && pendingQuizSlugs.length === 0 && quizIndex !== -1 && (
+      {cardsDone && quizIndex !== -1 && (
         <QuizBox
           key={quiz[quizIndex].slug}
           item={quiz[quizIndex]}
@@ -416,6 +451,22 @@ export default function DailyWork({ onActivityChange }: { onActivityChange?: () 
           }}
           onError={setError}
         />
+      )}
+
+      {cardsDone && quizIndex === -1 && pendingQuizSlugs.length > 0 && (
+        <div className="pixel-panel daily-summary">
+          {quizLoading ? (
+            <PixelLoader label="LOADING.." subtext="Generating hard quiz from your code…" />
+          ) : (
+            <>
+              <p>All {dailySet.slugs.length} cards done for today.</p>
+              <p>Next: a hard quiz on the algorithm and code behind each one.</p>
+              <button className="pixel-btn accent" onClick={handleStartQuiz}>
+                Start quiz
+              </button>
+            </>
+          )}
+        </div>
       )}
 
       {cardsDone && pendingQuizSlugs.length === 0 && quizIndex === -1 && (

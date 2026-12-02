@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js';
 import type { ProblemDetail } from '../api';
+import BookmarkButton from './BookmarkButton';
 
 const LANG_ALIASES: Record<string, string> = {
   python3: 'python',
@@ -71,9 +72,19 @@ interface Props {
   onFlip: () => void;
   onSaveCode: (code: string, lang: string) => void;
   onDelete?: (slug: string) => void;
+  bookmarkCategories?: string[];
+  onBookmark?: (slug: string, category: string | null) => Promise<void> | void;
 }
 
-export default function FlashCard({ problem, flipped, onFlip, onSaveCode, onDelete }: Props) {
+export default function FlashCard({
+  problem,
+  flipped,
+  onFlip,
+  onSaveCode,
+  onDelete,
+  bookmarkCategories = [],
+  onBookmark,
+}: Props) {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [draftCode, setDraftCode] = useState(problem.code);
@@ -122,6 +133,14 @@ export default function FlashCard({ problem, flipped, onFlip, onSaveCode, onDele
                 {t}
               </span>
             ))}
+            {onBookmark && (
+              <BookmarkButton
+                slug={problem.slug}
+                category={problem.bookmarkCategory}
+                existingCategories={bookmarkCategories}
+                onSave={onBookmark}
+              />
+            )}
             {problem.sourceUrl && (
               <a
                 className="solve-it-link"

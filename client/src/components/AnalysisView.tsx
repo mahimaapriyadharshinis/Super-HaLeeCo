@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchAnalysis } from '../api';
 import type { TopicAnalysis } from '../api';
+import PixelLoader from './PixelLoader';
 
 export default function AnalysisView() {
   const [data, setData] = useState<TopicAnalysis | null>(null);
@@ -25,7 +26,11 @@ export default function AnalysisView() {
   }
 
   if (!data) {
-    return <div className="analysis-view pixel-panel analysis-loading">Loading analysis…</div>;
+    return (
+      <div className="analysis-view pixel-panel analysis-loading">
+        <PixelLoader label="LOADING.." />
+      </div>
+    );
   }
 
   const maxCount = Math.max(1, ...data.importantTopics.map((t) => t.count));

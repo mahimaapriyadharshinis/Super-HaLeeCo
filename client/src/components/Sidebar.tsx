@@ -10,10 +10,12 @@ interface Props {
   problems: ProblemSummary[];
   tags: string[];
   companies: string[];
+  bookmarkCategories: string[];
   search: string;
   difficulty: string;
   tag: string;
   companyFilter: string;
+  bookmarkFilter: string;
   sourceFilter: 'own' | 'public' | '';
   currentSlug: string | undefined;
   syncStatus: 'idle' | 'running' | 'done' | 'error';
@@ -28,6 +30,7 @@ interface Props {
   onDifficultyChange: (v: string) => void;
   onTagChange: (v: string) => void;
   onCompanyFilterChange: (v: string) => void;
+  onBookmarkFilterChange: (v: string) => void;
   onSourceFilterChange: (v: 'own' | 'public' | '') => void;
   onSelect: (slug: string) => void;
   onSync: () => void;
@@ -55,10 +58,12 @@ export default function Sidebar({
   problems,
   tags,
   companies,
+  bookmarkCategories,
   search,
   difficulty,
   tag,
   companyFilter,
+  bookmarkFilter,
   sourceFilter,
   currentSlug,
   syncStatus,
@@ -73,6 +78,7 @@ export default function Sidebar({
   onDifficultyChange,
   onTagChange,
   onCompanyFilterChange,
+  onBookmarkFilterChange,
   onSourceFilterChange,
   onSelect,
   onSync,
@@ -226,6 +232,20 @@ export default function Sidebar({
         ))}
       </select>
 
+      <select
+        className="tag-select"
+        value={bookmarkFilter}
+        onChange={(e) => onBookmarkFilterChange(e.target.value)}
+      >
+        <option value="">All bookmarks</option>
+        <option value="__all__">★ Any bookmarked</option>
+        {bookmarkCategories.map((c) => (
+          <option key={c} value={c}>
+            ★ {c}
+          </option>
+        ))}
+      </select>
+
       <div className="problem-count">{problems.length} problems</div>
 
       <ul className="problem-list">
@@ -240,6 +260,11 @@ export default function Sidebar({
               {p.questionId ? `${p.questionId}. ` : ''}
               {p.title}
             </span>
+            {p.bookmarkCategory && (
+              <span className="bookmark-star" title={`Bookmarked: ${p.bookmarkCategory}`}>
+                ★
+              </span>
+            )}
             <span className={`source-tag source-${p.source}`}>{SOURCE_TAG[p.source]}</span>
           </li>
         ))}

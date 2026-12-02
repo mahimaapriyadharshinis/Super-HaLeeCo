@@ -68,6 +68,9 @@ if (!problemColumns.includes('source_url')) {
 if (!problemColumns.includes('companies')) {
   db.exec("ALTER TABLE problems ADD COLUMN companies TEXT NOT NULL DEFAULT '[]'");
 }
+if (!problemColumns.includes('bookmark_category')) {
+  db.exec('ALTER TABLE problems ADD COLUMN bookmark_category TEXT');
+}
 
 const activityColumns = db.prepare('PRAGMA table_info(activity)').all().map((c) => c.name);
 if (!activityColumns.includes('points')) {
@@ -116,7 +119,7 @@ export function upsertProblem(problem) {
 }
 
 export function updateProblemFields(slug, fields) {
-  const allowed = ['title', 'difficulty', 'tags', 'contentHtml', 'code', 'lang'];
+  const allowed = ['title', 'difficulty', 'tags', 'contentHtml', 'code', 'lang', 'bookmarkCategory'];
   const colMap = {
     title: 'title',
     difficulty: 'difficulty',
@@ -124,13 +127,21 @@ export function updateProblemFields(slug, fields) {
     contentHtml: 'content_html',
     code: 'code',
     lang: 'lang',
+    bookmarkCategory: 'bookmark_category',
   };
   const sets = [];
   const params = {};
   for (const key of allowed) {
     if (fields[key] === undefined) continue;
     sets.push(`${colMap[key]} = @${key}`);
-    params[key] = key === 'tags' ? JSON.stringify(fields[key]) : fields[key];
+    if (key === 'tags') {
+      params[key] = JSON.stringify(fields[key]);
+    } else if (key === 'bookmarkCategory') {
+      const cleaned = typeof fields[key] === 'string' ? fields[key].trim() : '';
+      params[key] = cleaned || null;
+    } else {
+      params[key] = fields[key];
+    }
   }
   if (sets.length === 0) return;
   params.slug = slug;
@@ -175,8 +186,8 @@ function escapeLike(value) {
   return String(value).replace(/[\\%_]/g, '\\$&');
 }
 
-export function listProblems({ difficulty, tag, q, source, platform, company } = {}) {
-  let sql = `SELECT slug, question_id as questionId, title, difficulty, tags, lang, submitted_at as submittedAt, source, platform, companies
+export function listProblems({ difficulty, tag, q, source, platform, company, bookmark } = {}) {
+  let sql = `SELECT slug, question_id as questionId, title, difficulty, tags, lang, submitted_at as submittedAt, source, platform, companies, bookmark_category as bookmarkCategory
              FROM problems WHERE 1=1`;
   const params = [];
   if (difficulty) {
@@ -204,11 +215,18 @@ export function listProblems({ difficulty, tag, q, source, platform, company } =
     sql += " AND companies LIKE ? ESCAPE '\\'";
     params.push(`%"${escapeLike(company)}"%`);
   }
+  if (bookmark === '__all__') {
+    sql += " AND bookmark_category IS NOT NULL AND bookmark_category != ''";
+  } else if (bookmark) {
+    sql += ' AND bookmark_category = ?';
+    params.push(bookmark);
+  }
   sql += ' ORDER BY title ASC';
   return db.prepare(sql).all(...params).map((row) => ({
     ...row,
     tags: JSON.parse(row.tags || '[]'),
     companies: JSON.parse(row.companies || '[]'),
+    bookmarkCategory: row.bookmarkCategory || null,
   }));
 }
 
@@ -232,7 +250,17 @@ export function getProblem(slug) {
     platform: row.platform,
     sourceUrl: row.source_url,
     companies: JSON.parse(row.companies || '[]'),
+    bookmarkCategory: row.bookmark_category || null,
   };
+}
+
+export function listBookmarkCategories() {
+  return db
+    .prepare(
+      "SELECT DISTINCT bookmark_category FROM problems WHERE bookmark_category IS NOT NULL AND bookmark_category != '' ORDER BY bookmark_category ASC"
+    )
+    .all()
+    .map((r) => r.bookmark_category);
 }
 
 export function setProblemCompanies(slug, companies) {
