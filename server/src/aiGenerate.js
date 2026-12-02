@@ -5,7 +5,7 @@ import { GoogleGenAI } from '@google/genai';
 // have since been retired for accounts created after their cutoff. Quota
 // buckets are per-model, so gemini-3.5-flash-lite (a current, separate bucket)
 // is used instead — verified live against this project's actual API key.
-const MODEL = 'gemini-3.5-flash-lite';
+export const MODEL = 'gemini-3.5-flash-lite';
 
 let client = null;
 export function aiEnabled() {
@@ -16,7 +16,7 @@ export function aiEnabled() {
 // the AI Key modal client-side) — it's never persisted here, only used to
 // build a throwaway client for that one call, so a hosted demo doesn't burn
 // through the deploy owner's own Gemini quota for every visitor.
-function getClient(apiKey) {
+export function getClient(apiKey) {
   if (apiKey) return new GoogleGenAI({ apiKey });
   if (!client) client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   return client;

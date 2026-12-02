@@ -227,3 +227,37 @@ export async function fetchCurrentUsername() {
   if (!data.userStatus?.isSignedIn) return null;
   return data.userStatus.username;
 }
+
+const DAILY_CHALLENGE_QUERY = `
+  query questionOfToday {
+    activeDailyCodingChallengeQuestion {
+      date
+      link
+      question {
+        questionFrontendId
+        title
+        titleSlug
+        difficulty
+        topicTags {
+          name
+        }
+      }
+    }
+  }
+`;
+
+export async function fetchDailyChallenge() {
+  const data = await publicGqlFetch(DAILY_CHALLENGE_QUERY, {});
+  const challenge = data.activeDailyCodingChallengeQuestion;
+  if (!challenge?.question) return null;
+  const q = challenge.question;
+  return {
+    date: challenge.date,
+    url: `https://leetcode.com${challenge.link}`,
+    questionId: q.questionFrontendId,
+    title: q.title,
+    slug: q.titleSlug,
+    difficulty: q.difficulty,
+    tags: (q.topicTags || []).map((t) => t.name),
+  };
+}

@@ -50,6 +50,12 @@ db.exec(`
     quiz TEXT,
     quiz_results TEXT NOT NULL DEFAULT '{}'
   );
+
+  CREATE TABLE IF NOT EXISTS reminder_log (
+    date TEXT PRIMARY KEY,
+    cat_url TEXT,
+    sent_at INTEGER NOT NULL
+  );
 `);
 
 const problemColumns = db.prepare("PRAGMA table_info(problems)").all().map((c) => c.name);
@@ -464,5 +470,21 @@ export function saveDailyQuizAnswer(date, slug, correct) {
     date
   );
   return getDailySet(date);
+}
+
+// ---- Daily reminder history (ensures cat pics don't repeat back-to-back) ----
+
+export function getRecentReminderCatUrls(limit = 30) {
+  return db
+    .prepare('SELECT cat_url FROM reminder_log WHERE cat_url IS NOT NULL ORDER BY sent_at DESC LIMIT ?')
+    .all(limit)
+    .map((r) => r.cat_url);
+}
+
+export function recordReminderSent(date, catUrl) {
+  db.prepare(
+    `INSERT INTO reminder_log (date, cat_url, sent_at) VALUES (?, ?, ?)
+     ON CONFLICT(date) DO UPDATE SET cat_url = excluded.cat_url, sent_at = excluded.sent_at`
+  ).run(date, catUrl || null, Math.floor(Date.now() / 1000));
 }
 

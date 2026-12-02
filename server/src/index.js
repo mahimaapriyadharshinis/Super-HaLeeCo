@@ -44,6 +44,7 @@ import {
   getOrGenerateQuiz,
   answerQuizQuestion,
 } from './daily.js';
+import { runDailyReminder } from './reminderAgent.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '..', '..', '.env') });
@@ -432,6 +433,42 @@ app.post('/api/activity/ping', (_req, res) => {
 
 app.get('/api/activity', (_req, res) => {
   res.json(getActivity());
+});
+
+// ---- Cute daily reminder agent ----
+
+function authorizeReminder(req, res) {
+  const secret = process.env.REMINDER_SECRET?.trim();
+  if (!secret) return true;
+  const header = req.get('x-reminder-secret') || req.get('authorization')?.replace(/^Bearer\s+/i, '');
+  if (header !== secret) {
+    res.status(401).json({ error: 'Invalid reminder secret.' });
+    return false;
+  }
+  return true;
+}
+
+app.get('/api/reminder/preview', async (req, res) => {
+  try {
+    const result = await runDailyReminder({ dryRun: true, apiKey: personalGeminiKey(req) });
+    res.json({ subject: result.subject, catUrl: result.catUrl, text: result.text, html: result.html });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/reminder/send', async (req, res) => {
+  if (!authorizeReminder(req, res)) return;
+  try {
+    const result = await runDailyReminder({
+      dryRun: false,
+      toEmail: req.body?.toEmail || undefined,
+      apiKey: personalGeminiKey(req),
+    });
+    res.json({ sent: true, provider: result.provider, to: result.to, subject: result.subject, catUrl: result.catUrl });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 // In local dev, Vite serves the client separately and only proxies /api/*
