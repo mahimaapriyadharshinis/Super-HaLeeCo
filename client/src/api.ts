@@ -64,6 +64,8 @@ export interface SyncSummary {
   totalAccepted: number;
   updated: number;
   skipped: number;
+  remaining?: number;
+  unavailableSlugs?: string[];
   syncedProblems?: StoredProblem[];
 }
 
@@ -294,18 +296,40 @@ export async function deleteProblem(slug: string) {
   await fetch(`/api/problems/${slug}`, { method: 'DELETE' });
 }
 
-export async function triggerSync() {
+export async function triggerSync(
+  onProgress?: (info: { totalAccepted: number; updated: number; remaining: number }) => void
+): Promise<SyncSummary> {
   if (await isIsolated()) {
-    const knownSubmissions = await getKnownSubmissionMap();
-    const res = await fetch('/api/sync', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...leetCodeAuthHeaders() },
-      body: JSON.stringify({ knownSubmissions }),
-    }).then((r) => json<SyncSummary>(r));
-    if (res.syncedProblems?.length) {
-      await upsertLocalProblems(res.syncedProblems);
+    let totalAccepted = 0;
+    let totalUpdated = 0;
+    let totalSkipped = 0;
+    const excludeSlugs: string[] = [];
+
+    while (true) {
+      const knownSubmissions = await getKnownSubmissionMap();
+      const res = await fetch('/api/sync', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...leetCodeAuthHeaders() },
+        body: JSON.stringify({ knownSubmissions, excludeSlugs, batchLimit: 45 }),
+      }).then((r) => json<SyncSummary>(r));
+
+      totalAccepted = res.totalAccepted;
+      totalUpdated += res.updated;
+      if (res.syncedProblems?.length) {
+        await upsertLocalProblems(res.syncedProblems);
+      }
+      if (res.unavailableSlugs?.length) {
+        excludeSlugs.push(...res.unavailableSlugs);
+      }
+      const remaining = res.remaining ?? 0;
+      totalSkipped = Math.max(0, totalAccepted - totalUpdated);
+      onProgress?.({ totalAccepted, updated: totalUpdated, remaining });
+      if (remaining <= 0 || (res.updated === 0 && !res.unavailableSlugs?.length)) {
+        break;
+      }
     }
-    return res;
+
+    return { totalAccepted, updated: totalUpdated, skipped: totalSkipped };
   }
   return fetch('/api/sync', { method: 'POST' }).then((r) => json<SyncSummary>(r));
 }

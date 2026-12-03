@@ -305,7 +305,15 @@ app.post('/api/sync', async (req, res) => {
     }
     try {
       const knownSubmissions = req.body?.knownSubmissions || {};
-      const summary = await runSync({ credentials: creds, knownSubmissions, persist: false });
+      const excludeSlugs = Array.isArray(req.body?.excludeSlugs) ? req.body.excludeSlugs : [];
+      const batchLimit = Number(req.body?.batchLimit) > 0 ? Number(req.body.batchLimit) : 45;
+      const summary = await runSync({
+        credentials: creds,
+        knownSubmissions,
+        excludeSlugs,
+        batchLimit,
+        persist: false,
+      });
       return res.json(summary);
     } catch (err) {
       return res.status(500).json({ error: err.message });

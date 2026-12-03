@@ -2,7 +2,7 @@ import { fetchSubmissionPage, fetchSubmissionDetails } from './leetcodeClient.js
 import { upsertProblem, getSubmissionIdForSlug } from './db.js';
 
 const PAGE_SIZE = 20;
-const REQUEST_DELAY_MS = 200;
+const REQUEST_DELAY_MS = 250;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -66,13 +66,22 @@ function normalizeSyncedProblem(sub, details) {
 export async function runSync(optionsOrProgress) {
   const opts =
     typeof optionsOrProgress === 'function' ? { onProgress: optionsOrProgress } : optionsOrProgress || {};
-  const { onProgress, credentials, knownSubmissions, persist = true } = opts;
+  const {
+    onProgress,
+    credentials,
+    knownSubmissions,
+    excludeSlugs = [],
+    batchLimit = Infinity,
+    persist = true,
+  } = opts;
 
   const latestBySlug = await collectLatestAcceptedSubmissions(onProgress, credentials);
+  const excluded = new Set(excludeSlugs);
 
   let updated = 0;
   let skipped = 0;
   const syncedProblems = [];
+  const unavailableSlugs = [];
   const toFetch = [];
 
   let i = 0;
@@ -81,7 +90,7 @@ export async function runSync(optionsOrProgress) {
     const knownSubmissionId = persist
       ? getSubmissionIdForSlug(slug)
       : (knownSubmissions?.[slug] ?? null);
-    if (knownSubmissionId === String(sub.id)) {
+    if (knownSubmissionId === String(sub.id) || excluded.has(slug)) {
       skipped += 1;
       onProgress?.({ phase: 'detail', index: i, total: latestBySlug.size, slug, skipped: true });
     } else {
@@ -89,11 +98,35 @@ export async function runSync(optionsOrProgress) {
     }
   }
 
+  const totalPending = toFetch.length;
+  const batch = Number.isFinite(batchLimit) ? toFetch.slice(0, batchLimit) : toFetch;
+
   let cursor = 0;
   async function worker() {
-    while (cursor < toFetch.length) {
-      const item = toFetch[cursor++];
-      const details = await fetchSubmissionDetails(item.sub.id, credentials);
+    while (cursor < batch.length) {
+      const item = batch[cursor++];
+      let details = null;
+      try {
+        details = await fetchSubmissionDetails(item.sub.id, credentials);
+        if (!details?.question) {
+          await sleep(800);
+          details = await fetchSubmissionDetails(item.sub.id, credentials);
+        }
+      } catch {
+        await sleep(800);
+        try {
+          details = await fetchSubmissionDetails(item.sub.id, credentials);
+        } catch {
+          details = null;
+        }
+      }
+
+      if (!details?.question) {
+        unavailableSlugs.push(item.slug);
+        skipped += 1;
+        continue;
+      }
+
       const problem = normalizeSyncedProblem(item.sub, details);
 
       if (persist) {
@@ -117,12 +150,14 @@ export async function runSync(optionsOrProgress) {
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(3, toFetch.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(2, batch.length) }, worker));
 
   return {
     totalAccepted: latestBySlug.size,
     updated,
     skipped,
+    remaining: totalPending - batch.length,
+    unavailableSlugs,
     ...(persist ? {} : { syncedProblems }),
   };
 }

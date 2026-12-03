@@ -230,7 +230,14 @@ export default function App() {
     setSyncStatus('running');
     setSyncMessage('Pulling accepted submissions from LeetCode…');
     try {
-      const summary = await triggerSync();
+      const summary = await triggerSync(({ totalAccepted, updated, remaining }) => {
+        setSyncMessage(
+          remaining > 0
+            ? `Synced ${updated} new (${remaining} remaining of ${totalAccepted} accepted)…`
+            : `Finishing sync (${totalAccepted} accepted)…`
+        );
+        loadProblems();
+      });
       setSyncStatus('done');
       setSyncMessage(
         `Synced ${summary.updated} new/updated, ${summary.skipped} already up to date (of ${summary.totalAccepted} accepted).`
