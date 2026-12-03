@@ -25,6 +25,7 @@ interface Props {
   activity: ActivityData | null;
   authStatus: AuthStatus | null;
   loginState: LoginState | null;
+  browserLoginSupported: boolean;
   offline: boolean;
   onSearchChange: (v: string) => void;
   onDifficultyChange: (v: string) => void;
@@ -73,6 +74,7 @@ export default function Sidebar({
   activity,
   authStatus,
   loginState,
+  browserLoginSupported,
   offline,
   onSearchChange,
   onDifficultyChange,
@@ -121,21 +123,25 @@ export default function Sidebar({
           <span className="connect-label">
             ✓ <span className="connect-user">@{authStatus?.username}</span>
           </span>
-          <button
-            className="pixel-btn ghost small reconnect-btn"
-            onClick={onConnect}
-            disabled={offline}
-          >
-            reconnect
-          </button>
+          {browserLoginSupported && (
+            <button
+              className="pixel-btn ghost small reconnect-btn"
+              onClick={onConnect}
+              disabled={offline}
+            >
+              reconnect
+            </button>
+          )}
         </div>
-      ) : (
+      ) : browserLoginSupported ? (
         <>
           <button className="pixel-btn accent" onClick={onConnect} disabled={loggingIn || offline}>
             {loggingIn ? 'WAITING FOR LOGIN…' : 'CONNECT LEETCODE'}
           </button>
           {!offline && <ManualConnect onConnected={onManualConnected} />}
         </>
+      ) : (
+        !offline && <ManualConnect forceOpen onConnected={onManualConnected} />
       )}
       {loginState && loginState.status !== 'idle' && (
         <div className={`login-message login-${loginState.status}`}>{loginState.message}</div>

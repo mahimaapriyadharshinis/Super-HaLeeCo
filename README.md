@@ -83,6 +83,10 @@ to the judges themselves, and optionally to Gemini for solution generation.
   something tagged with it, so gaps are visible at a glance
 - Streak tracking with a contribution-graph-style heatmap, plus a running points total per
   day from completed cards and correct quiz answers
+- **Daily Cute Reminder Agent** — standalone email agent (`npm run remind`) that sends a cute
+  HTML email with your streak, remaining Today's Work cards, today's LeetCode Daily, a
+  Gemini-written coding/cat joke, and a fresh daily cat photo via Gmail SMTP or Resend (works
+  even when the app isn't open via Task Scheduler or cron)
 - Inline code editor, one-click code download, card deletion, and a direct link back to the
   original problem
 - Full keyboard navigation
@@ -184,6 +188,10 @@ For AI-generated solutions, obtain a free key at https://aistudio.google.com/api
 it as `GEMINI_API_KEY` in `.env`. Without it, imported public problems are created with blank
 code and an inline editor for you to complete.
 
+For daily reminder emails (`npm run remind`), set `REMINDER_TO_EMAIL` and either Gmail SMTP
+(`SMTP_USER` + Gmail App Password in `SMTP_PASS`) or `RESEND_API_KEY` in `.env`. Preview the
+generated email without sending via `npm run remind -w server -- --dry-run`.
+
 `.env` is gitignored — treat its contents as credentials.
 
 Want to try it without any of the above? See [DEPLOY.md](DEPLOY.md) for a
@@ -194,7 +202,7 @@ one-command Docker build that seeds a small no-login demo deck instead.
 ## Testing
 
 ```bash
-npm test -w server    # SM-2 scheduling, daily-set rotation, bookmarks, points — Vitest
+npm test -w server    # SM-2 scheduling, daily-set rotation, bookmarks, reminders — Vitest
 npm test -w client    # component behavior — Vitest + Testing Library
 npm run lint -w client # oxlint static checks
 ```
@@ -261,8 +269,10 @@ haleeco/
 │   │   ├── daily.js            # Today's Work: SM-2 rotation, quiz batching
 │   │   ├── srs.js              # SM-2 spaced-repetition scheduler (pure logic)
 │   │   ├── sync.js             # incremental sync of accepted submissions
+│   │   ├── reminderAgent.js    # cute daily email agent (Gemini + cat pic + SMTP/Resend)
+│   │   ├── reminderCli.js      # standalone CLI runner (`npm run remind`)
 │   │   └── util.js
-│   └── test/                   # Vitest — srs.js, daily.js
+│   └── test/                   # Vitest — srs.js, daily.js, reminderAgent.js
 ├── client/
 │   ├── src/
 │   │   ├── App.tsx

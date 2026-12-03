@@ -35,7 +35,12 @@ import { fetchRandomHackerRankChallenge } from './hackerrankClient.js';
 import { aiEnabled } from './aiGenerate.js';
 import { importPublicProblem } from './importProblem.js';
 import { slugify } from './util.js';
-import { startBrowserLogin, getLoginState, updateEnvFile } from './browserLogin.js';
+import {
+  startBrowserLogin,
+  getLoginState,
+  updateEnvFile,
+  browserLoginSupported,
+} from './browserLogin.js';
 import { getTopicAnalysis, pickWeakTopic } from './analysis.js';
 import {
   getTodaysDailySet,
@@ -54,7 +59,7 @@ app.use(cors());
 app.use(express.json({ limit: '20mb' }));
 
 app.get('/api/config', (_req, res) => {
-  res.json({ aiEnabled: aiEnabled() });
+  res.json({ aiEnabled: aiEnabled(), browserLoginSupported: browserLoginSupported() });
 });
 
 // A visitor's own Gemini key, sent per-request from their browser's AI Key

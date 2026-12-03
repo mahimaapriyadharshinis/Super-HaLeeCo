@@ -4,6 +4,7 @@ import ManualConnect from './ManualConnect';
 interface Props {
   authStatus: AuthStatus | null;
   loginState: LoginState | null;
+  browserLoginSupported: boolean;
   onConnect: () => void;
   onContinue: () => void;
   onManualConnected: (auth: AuthStatus) => void;
@@ -12,6 +13,7 @@ interface Props {
 export default function LandingPage({
   authStatus,
   loginState,
+  browserLoginSupported,
   onConnect,
   onContinue,
   onManualConnected,
@@ -39,13 +41,27 @@ export default function LandingPage({
             </>
           ) : (
             <>
-              <button className="pixel-btn accent" onClick={onConnect} disabled={loggingIn}>
-                {loggingIn ? 'WAITING FOR LOGIN…' : 'CONNECT LEETCODE'}
-              </button>
-              {loginState && loginState.status !== 'idle' && (
-                <div className={`login-message login-${loginState.status}`}>{loginState.message}</div>
+              {browserLoginSupported ? (
+                <>
+                  <button className="pixel-btn accent" onClick={onConnect} disabled={loggingIn}>
+                    {loggingIn ? 'WAITING FOR LOGIN…' : 'CONNECT LEETCODE'}
+                  </button>
+                  {loginState && loginState.status !== 'idle' && (
+                    <div className={`login-message login-${loginState.status}`}>
+                      {loginState.message}
+                    </div>
+                  )}
+                  <ManualConnect onConnected={onManualConnected} />
+                </>
+              ) : (
+                <>
+                  <div className="login-message">
+                    Hosted server mode — browser popup login only works locally. Paste your
+                    LeetCode cookies below to connect:
+                  </div>
+                  <ManualConnect forceOpen onConnected={onManualConnected} />
+                </>
               )}
-              <ManualConnect onConnected={onManualConnected} />
               <button className="pixel-btn ghost landing-skip" onClick={onContinue}>
                 Continue without connecting →
               </button>

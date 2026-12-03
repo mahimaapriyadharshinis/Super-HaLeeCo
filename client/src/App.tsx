@@ -50,6 +50,7 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
   const [syncMessage, setSyncMessage] = useState('');
   const [aiEnabled, setAiEnabled] = useState(false);
+  const [browserLoginSupported, setBrowserLoginSupported] = useState(true);
   const [geminiKey, setGeminiKeyState] = useState(getGeminiKey());
   const [showKeyModal, setShowKeyModal] = useState(false);
   const effectiveAiEnabled = aiEnabled || !!geminiKey;
@@ -117,7 +118,10 @@ export default function App() {
 
   useEffect(() => {
     fetchConfig()
-      .then((c) => setAiEnabled(c.aiEnabled))
+      .then((c) => {
+        setAiEnabled(c.aiEnabled);
+        setBrowserLoginSupported(c.browserLoginSupported ?? true);
+      })
       .catch(() => {});
     refreshActivity();
     fetchAuthStatus()
@@ -352,6 +356,7 @@ export default function App() {
       <LandingPage
         authStatus={authStatus}
         loginState={loginState}
+        browserLoginSupported={browserLoginSupported}
         onConnect={handleConnect}
         onContinue={() => setEntered(true)}
         onManualConnected={handleManualConnected}
@@ -388,6 +393,7 @@ export default function App() {
         activity={activity}
         authStatus={authStatus}
         loginState={loginState}
+        browserLoginSupported={browserLoginSupported}
         offline={offline}
         onSearchChange={setSearch}
         onDifficultyChange={setDifficulty}

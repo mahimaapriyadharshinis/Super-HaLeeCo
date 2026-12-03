@@ -81,6 +81,7 @@ export interface ActivityData {
 
 export interface AppConfig {
   aiEnabled: boolean;
+  browserLoginSupported?: boolean;
 }
 
 export interface AuthStatus {

@@ -40,7 +40,38 @@ export function updateEnvFile(updates) {
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
 const POLL_MS = 1000;
 
+export function browserLoginSupported() {
+  if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+    return false;
+  }
+  return true;
+}
+
+async function launchLoginBrowser() {
+  try {
+    return await chromium.launch({ headless: false });
+  } catch (err) {
+    if (!String(err?.message || '').includes("Executable doesn't exist")) throw err;
+    for (const channel of ['chrome', 'msedge']) {
+      try {
+        return await chromium.launch({ headless: false, channel });
+      } catch {
+        // Try next installed system browser
+      }
+    }
+    throw err;
+  }
+}
+
 export function startBrowserLogin() {
+  if (!browserLoginSupported()) {
+    state = {
+      status: 'error',
+      message:
+        'Browser popup login only works when running HaLeeCo locally on your PC. On a hosted server, paste your LEETCODE_SESSION and csrftoken cookies below.',
+    };
+    return state;
+  }
   if (state.status === 'waiting') return state;
   state = {
     status: 'waiting',
@@ -50,7 +81,7 @@ export function startBrowserLogin() {
   (async () => {
     let browser;
     try {
-      browser = await chromium.launch({ headless: false });
+      browser = await launchLoginBrowser();
       const context = await browser.newContext();
       const page = await context.newPage();
       await page.goto('https://leetcode.com/accounts/login/', { waitUntil: 'load' });
@@ -79,8 +110,9 @@ export function startBrowserLogin() {
       state = { status: 'success', message: 'Logged in.' };
     } catch (err) {
       let message = err.message;
-      if (message.includes('Executable doesn\'t exist')) {
-        message = 'Browser not installed yet. Run "npm run setup:browser" once, then try again.';
+      if (message.includes("Executable doesn't exist")) {
+        message =
+          'Browser not installed yet. Run "npm run setup:browser -w server" once locally, or paste your cookies manually below.';
       }
       state = { status: 'error', message };
     } finally {

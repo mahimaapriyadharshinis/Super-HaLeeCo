@@ -4,14 +4,17 @@ import type { AuthStatus } from '../api';
 
 interface Props {
   onConnected: (auth: AuthStatus) => void;
+  forceOpen?: boolean;
 }
 
-export default function ManualConnect({ onConnected }: Props) {
+export default function ManualConnect({ onConnected, forceOpen = false }: Props) {
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState('');
   const [csrfToken, setCsrfToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const isOpen = open || forceOpen;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -30,7 +33,7 @@ export default function ManualConnect({ onConnected }: Props) {
     }
   }
 
-  if (!open) {
+  if (!isOpen) {
     return (
       <button className="pixel-btn ghost small manual-connect-toggle" onClick={() => setOpen(true)}>
         Popup not working? Paste cookies manually
@@ -61,16 +64,18 @@ export default function ManualConnect({ onConnected }: Props) {
         <button className="pixel-btn small" type="submit" disabled={busy}>
           {busy ? 'Checking…' : 'Save & Connect'}
         </button>
-        <button
-          className="pixel-btn small ghost"
-          type="button"
-          onClick={() => {
-            setOpen(false);
-            setError('');
-          }}
-        >
-          Cancel
-        </button>
+        {!forceOpen && (
+          <button
+            className="pixel-btn small ghost"
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              setError('');
+            }}
+          >
+            Cancel
+          </button>
+        )}
       </div>
     </form>
   );
