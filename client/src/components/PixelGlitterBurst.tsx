@@ -11,10 +11,13 @@ interface Particle {
   y: number;
   vx: number;
   vy: number;
+  gravity: number;
+  drag: number;
   size: number;
   phase: number;
   life: number;
   colorIdx: number;
+  star: boolean;
 }
 
 interface Sparkle {
@@ -22,9 +25,10 @@ interface Sparkle {
   y: number;
   startFrame: number;
   duration: number;
+  maxRadius: number;
 }
 
-const PALETTE = ['#1f6b38', '#2dc35c', '#39ff6a', '#8dffb8', '#dcfce7'];
+const PALETTE = ['#1f6b38', '#2dc35c', '#39ff6a', '#8dffb8', '#e6fff0'];
 const PIXEL = 4;
 
 function snap(v: number) {
@@ -63,38 +67,77 @@ export default function PixelGlitterBurst({
     canvas.width = width;
     canvas.height = height;
 
-    const particleCount = intensity === 'big' ? 140 : 85;
-    const sparkleCount = intensity === 'big' ? 56 : 36;
-    const totalFrames = intensity === 'big' ? 42 : 30;
+    const big = intensity === 'big';
+    const particleCount = big ? 280 : 185;
+    const sparkleCount = big ? 110 : 72;
+    const totalFrames = big ? 68 : 50;
 
-    const particles: Particle[] = Array.from({ length: particleCount }, () => {
-      const cx = width * 0.5 + (Math.random() - 0.5) * Math.min(380, width * 0.65);
-      const cy = height * 0.55 + (Math.random() - 0.5) * Math.min(180, height * 0.35);
-      const angle = Math.random() * Math.PI * 2;
-      const speed = 2.5 + Math.random() * (intensity === 'big' ? 11 : 8.5);
+    const particles: Particle[] = Array.from({ length: particleCount }, (_, i) => {
+      const mode = i % 4;
+      let cx: number;
+      let cy: number;
+      let vx: number;
+      let vy: number;
+      let gravity = 0.24;
+      let drag = 0.985;
+
+      if (mode === 0) {
+        // Left-side fountain shooting inward/upward
+        cx = width * 0.08 + Math.random() * (width * 0.14);
+        cy = height * 0.72 + (Math.random() - 0.5) * 140;
+        vx = 3.5 + Math.random() * 8.5;
+        vy = -(5 + Math.random() * 9.5);
+      } else if (mode === 1) {
+        // Right-side fountain shooting inward/upward
+        cx = width * 0.92 - Math.random() * (width * 0.14);
+        cy = height * 0.72 + (Math.random() - 0.5) * 140;
+        vx = -(3.5 + Math.random() * 8.5);
+        vy = -(5 + Math.random() * 9.5);
+      } else if (mode === 2) {
+        // Falling shimmering glitter rain across the entire width
+        cx = Math.random() * width;
+        cy = -10 + Math.random() * (height * 0.35);
+        vx = (Math.random() - 0.5) * 2.4;
+        vy = 1.6 + Math.random() * 3.4;
+        gravity = 0.05;
+        drag = 0.995;
+      } else {
+        // Center radial explosion
+        cx = width * 0.5 + (Math.random() - 0.5) * (width * 0.45);
+        cy = height * 0.48 + (Math.random() - 0.5) * (height * 0.3);
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 3 + Math.random() * (big ? 12 : 9.5);
+        vx = Math.cos(angle) * speed;
+        vy = Math.sin(angle) * speed - (2 + Math.random() * 4);
+      }
+
       return {
         x: cx,
         y: cy,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - (2 + Math.random() * 4.5),
+        vx,
+        vy,
+        gravity,
+        drag,
         size: [4, 4, 6, 8][Math.floor(Math.random() * 4)],
         phase: Math.random() * Math.PI * 2,
-        life: 16 + Math.floor(Math.random() * (totalFrames - 15)),
-        colorIdx: Math.floor(Math.random() * 4),
+        life: 24 + Math.floor(Math.random() * (totalFrames - 22)),
+        colorIdx: 1 + Math.floor(Math.random() * 4),
+        star: Math.random() < 0.28,
       };
     });
 
     const sparkles: Sparkle[] = Array.from({ length: sparkleCount }, () => ({
-      x: 16 + Math.random() * (width - 32),
-      y: 16 + Math.random() * (height - 32),
-      startFrame: Math.floor(Math.random() * 14),
-      duration: 8 + Math.floor(Math.random() * 8),
+      x: 12 + Math.random() * (width - 24),
+      y: 12 + Math.random() * (height - 24),
+      startFrame: Math.floor(Math.random() * (totalFrames * 0.55)),
+      duration: 10 + Math.floor(Math.random() * 12),
+      maxRadius: Math.random() < 0.45 ? 3 : 2,
     }));
 
     let frame = 0;
     let rafId = 0;
     let lastTick = performance.now();
-    const frameMs = 45;
+    const frameMs = 42;
 
     function drawFrame(now: number) {
       if (!ctx) return;
@@ -106,17 +149,17 @@ export default function PixelGlitterBurst({
 
       ctx.clearRect(0, 0, width, height);
 
-      if (frame < 14) {
-        const pulse = 1 - frame / 14;
+      if (frame < 18) {
+        const pulse = 1 - frame / 18;
         const grad = ctx.createRadialGradient(
           width * 0.5,
           height * 0.5,
-          10,
+          20,
           width * 0.5,
           height * 0.5,
-          width * 0.55
+          width * 0.65
         );
-        grad.addColorStop(0, `rgba(57, 255, 106, ${(0.18 * pulse).toFixed(3)})`);
+        grad.addColorStop(0, `rgba(57, 255, 106, ${((big ? 0.3 : 0.22) * pulse).toFixed(3)})`);
         grad.addColorStop(1, 'rgba(57, 255, 106, 0)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, width, height);
@@ -127,7 +170,7 @@ export default function PixelGlitterBurst({
         if (age < 0 || age >= s.duration) continue;
         const mid = s.duration / 2;
         const norm = 1 - Math.abs(age - mid) / mid;
-        const rad = norm > 0.7 ? 2 : norm > 0.35 ? 1 : 0;
+        const rad = norm > 0.72 ? s.maxRadius : norm > 0.35 ? 1 : 0;
         const sx = snap(s.x);
         const sy = snap(s.y);
         ctx.fillStyle = norm > 0.65 ? PALETTE[3] : PALETTE[2];
@@ -141,17 +184,33 @@ export default function PixelGlitterBurst({
 
       for (const p of particles) {
         if (frame >= p.life) continue;
-        const px = p.x + p.vx * frame;
-        const py = p.y + p.vy * frame + 0.22 * frame * frame;
-        if (px < 0 || px >= width || py < 0 || py >= height) continue;
-        const twinkle = Math.sin(frame * 0.9 + p.phase);
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vx *= p.drag;
+        p.vy = p.vy * p.drag + p.gravity;
+
+        if (p.x < -12 || p.x > width + 12 || p.y < -24 || p.y > height + 12) continue;
+
+        const twinkle = Math.sin(frame * 1.15 + p.phase);
         const fade = 1 - frame / p.life;
-        if (fade < 0.2 && twinkle < 0) continue;
-        let idx = p.colorIdx + (twinkle > 0.4 ? 1 : twinkle < -0.5 ? -1 : 0);
-        if (fade < 0.35) idx -= 2;
+        if (fade < 0.25 && twinkle < 0) continue;
+
+        let idx = p.colorIdx + (twinkle > 0.3 ? 1 : twinkle < -0.45 ? -1 : 0);
+        if (fade < 0.3) idx -= 2;
         idx = Math.max(0, Math.min(PALETTE.length - 1, idx));
+
+        const px = snap(p.x);
+        const py = snap(p.y);
         ctx.fillStyle = PALETTE[idx];
-        ctx.fillRect(snap(px), snap(py), p.size, p.size);
+
+        if (p.star && twinkle > 0.1) {
+          ctx.fillRect(px - PIXEL, py, PIXEL * 3, PIXEL);
+          ctx.fillRect(px, py - PIXEL, PIXEL, PIXEL * 3);
+          ctx.fillStyle = PALETTE[4];
+          ctx.fillRect(px, py, PIXEL, PIXEL);
+        } else {
+          ctx.fillRect(px, py, p.size, p.size);
+        }
       }
 
       frame += 1;
