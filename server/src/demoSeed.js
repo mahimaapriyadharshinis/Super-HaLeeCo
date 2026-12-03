@@ -1,5 +1,6 @@
 import { importPublicProblem } from './importProblem.js';
-import { listProblems } from './db.js';
+import { getAllLeetCodeSlugs, listProblems, setProblemCompanies } from './db.js';
+import { buildCompanySlugMap } from './companyTagsClient.js';
 
 // A small, varied set across all three judges for DEMO_MODE — lets a hosted
 // public demo show something real with zero login required. AI solutions
@@ -58,6 +59,18 @@ export async function seedDemoDeck() {
     } catch (err) {
       console.warn(`  skip hackerrank/${id}: ${err.message}`);
     }
+  }
+
+  try {
+    const slugMap = await buildCompanySlugMap();
+    for (const slug of getAllLeetCodeSlugs()) {
+      const companies = slugMap.get(slug);
+      if (companies && companies.size > 0) {
+        setProblemCompanies(slug, [...companies].sort());
+      }
+    }
+  } catch (err) {
+    console.warn(`  skip company tagging in DEMO_MODE: ${err.message}`);
   }
 
   console.log('DEMO_MODE: seeding complete.');

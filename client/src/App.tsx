@@ -24,6 +24,9 @@ import {
   fetchCompanies,
   syncCompanyTags,
   fetchBookmarkCategories,
+  disconnectLeetCode,
+  exportBackupData,
+  importBackupData,
 } from './api';
 import type { ProblemSummary, ProblemDetail, ActivityData, AuthStatus, LoginState } from './api';
 import './styles.css';
@@ -44,6 +47,7 @@ export default function App() {
     'idle'
   );
   const [companySyncMessage, setCompanySyncMessage] = useState('');
+  const [dailyRefreshKey, setDailyRefreshKey] = useState(0);
   const [index, setIndex] = useState(0);
   const [current, setCurrent] = useState<ProblemDetail | null>(null);
   const [flipped, setFlipped] = useState(false);
@@ -51,6 +55,7 @@ export default function App() {
   const [syncMessage, setSyncMessage] = useState('');
   const [aiEnabled, setAiEnabled] = useState(false);
   const [browserLoginSupported, setBrowserLoginSupported] = useState(true);
+  const [isolatedStorage, setIsolatedStorage] = useState(false);
   const [geminiKey, setGeminiKeyState] = useState(getGeminiKey());
   const [showKeyModal, setShowKeyModal] = useState(false);
   const effectiveAiEnabled = aiEnabled || !!geminiKey;
@@ -121,6 +126,7 @@ export default function App() {
       .then((c) => {
         setAiEnabled(c.aiEnabled);
         setBrowserLoginSupported(c.browserLoginSupported ?? true);
+        setIsolatedStorage(!!c.isolatedStorage);
       })
       .catch(() => {});
     refreshActivity();
@@ -230,6 +236,12 @@ export default function App() {
         `Synced ${summary.updated} new/updated, ${summary.skipped} already up to date (of ${summary.totalAccepted} accepted).`
       );
       loadProblems();
+      fetchTags()
+        .then(setTags)
+        .catch(() => {});
+      if (summary.updated > 0 || companies.length === 0) {
+        handleSyncCompanies();
+      }
     } catch (err) {
       setSyncStatus('error');
       setSyncMessage(err instanceof Error ? err.message : 'Sync failed');
@@ -275,6 +287,48 @@ export default function App() {
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loginState?.status]);
+
+  async function handleDisconnect() {
+    const auth = await disconnectLeetCode();
+    setAuthStatus(auth);
+    setSyncStatus('idle');
+    setSyncMessage('');
+  }
+
+  async function handleExportBackup() {
+    try {
+      const data = await exportBackupData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `haleeco-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncMessage(err instanceof Error ? err.message : 'Export failed');
+    }
+  }
+
+  async function handleImportBackup(file: File) {
+    try {
+      const parsed = JSON.parse(await file.text());
+      await importBackupData(parsed);
+      loadProblems();
+      refreshActivity();
+      fetchTags().then(setTags).catch(() => {});
+      fetchCompanies().then(setCompanies).catch(() => {});
+      fetchBookmarkCategories().then(setBookmarkCategories).catch(() => {});
+      setSyncStatus('done');
+      setSyncMessage('Backup restored into your browser.');
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncMessage(err instanceof Error ? err.message : 'Import failed');
+    }
+  }
 
   function handleSaveGeminiKey(key: string) {
     setGeminiKey(key);
@@ -345,6 +399,12 @@ export default function App() {
       );
       fetchCompanies().then(setCompanies);
       loadProblems();
+      setDailyRefreshKey((k) => k + 1);
+      if (current) {
+        fetchProblem(current.slug)
+          .then(setCurrent)
+          .catch(() => {});
+      }
     } catch (err) {
       setCompanySyncStatus('error');
       setCompanySyncMessage(err instanceof Error ? err.message : 'Company sync failed');
@@ -394,6 +454,7 @@ export default function App() {
         authStatus={authStatus}
         loginState={loginState}
         browserLoginSupported={browserLoginSupported}
+        isolatedStorage={isolatedStorage}
         offline={offline}
         onSearchChange={setSearch}
         onDifficultyChange={setDifficulty}
@@ -411,6 +472,9 @@ export default function App() {
         onConnect={handleConnect}
         onViewChange={setView}
         onManualConnected={handleManualConnected}
+        onDisconnect={handleDisconnect}
+        onExportBackup={handleExportBackup}
+        onImportBackup={handleImportBackup}
         hasOwnAiKey={!!geminiKey}
         onOpenAiKey={() => setShowKeyModal(true)}
       />
@@ -433,6 +497,7 @@ export default function App() {
               onActivityChange={refreshActivity}
               bookmarkCategories={bookmarkCategories}
               onBookmark={handleBookmark}
+              refreshKey={dailyRefreshKey}
             />
           ) : current ? (
             <>

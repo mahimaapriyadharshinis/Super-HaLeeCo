@@ -95,8 +95,12 @@ export async function fetchCompanyProblems(companyName) {
   return text.split('\n').slice(1).map(parseCompanyCsvLine).filter(Boolean);
 }
 
+let slugMapCache = null;
+let slugMapCacheAt = 0;
+
 // Returns Map<leetcodeSlug, Set<companyName>> across every company file.
 export async function buildCompanySlugMap() {
+  if (slugMapCache && Date.now() - slugMapCacheAt < FILE_LIST_TTL_MS) return slugMapCache;
   const files = await fetchCompanyFileList();
   const slugToCompanies = new Map();
 
@@ -109,5 +113,7 @@ export async function buildCompanySlugMap() {
     }
   });
 
+  slugMapCache = slugToCompanies;
+  slugMapCacheAt = Date.now();
   return slugToCompanies;
 }

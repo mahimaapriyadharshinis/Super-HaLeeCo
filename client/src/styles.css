@@ -118,15 +118,16 @@ body,
   border-right: 2px solid var(--neon-dim);
   display: flex;
   flex-direction: column;
-  padding: 16px;
-  overflow: hidden;
-  gap: 14px;
+  padding: 12px 14px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  gap: 8px;
   transition: width 0.2s, padding 0.2s;
 }
 
 .sidebar.collapsed {
   width: 0;
-  padding: 16px 0;
+  padding: 12px 0;
   overflow: hidden;
   border-right: none;
 }
@@ -324,6 +325,16 @@ select:focus {
   flex-wrap: wrap;
 }
 
+.filter-select-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.filter-select-row .tag-select {
+  min-width: 0;
+}
+
 .filter-chip {
   flex: 1;
   padding: 6px 4px;
@@ -353,7 +364,7 @@ select:focus {
   margin: 0;
   overflow-y: auto;
   flex: 1;
-  min-height: 0;
+  min-height: 200px;
   border-top: 1px dashed var(--neon-dim);
 }
 

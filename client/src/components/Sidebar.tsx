@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import type { ProblemSummary, ActivityData, AuthStatus, LoginState } from '../api';
 import StreakBoard from './StreakBoard';
 import ManualConnect from './ManualConnect';
@@ -26,6 +27,7 @@ interface Props {
   authStatus: AuthStatus | null;
   loginState: LoginState | null;
   browserLoginSupported: boolean;
+  isolatedStorage: boolean;
   offline: boolean;
   onSearchChange: (v: string) => void;
   onDifficultyChange: (v: string) => void;
@@ -40,6 +42,9 @@ interface Props {
   onConnect: () => void;
   onViewChange: (v: View) => void;
   onManualConnected: (auth: AuthStatus) => void;
+  onDisconnect: () => void;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => void;
   hasOwnAiKey: boolean;
   onOpenAiKey: () => void;
 }
@@ -75,6 +80,7 @@ export default function Sidebar({
   authStatus,
   loginState,
   browserLoginSupported,
+  isolatedStorage,
   offline,
   onSearchChange,
   onDifficultyChange,
@@ -89,11 +95,15 @@ export default function Sidebar({
   onConnect,
   onViewChange,
   onManualConnected,
+  onDisconnect,
+  onExportBackup,
+  onImportBackup,
   hasOwnAiKey,
   onOpenAiKey,
 }: Props) {
   const connected = !!authStatus?.connected;
   const loggingIn = loginState?.status === 'waiting';
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   return (
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
@@ -130,6 +140,11 @@ export default function Sidebar({
               disabled={offline}
             >
               reconnect
+            </button>
+          )}
+          {isolatedStorage && (
+            <button className="pixel-btn ghost small reconnect-btn" onClick={onDisconnect}>
+              disconnect
             </button>
           )}
         </div>
@@ -170,12 +185,6 @@ export default function Sidebar({
         >
           {companySyncStatus === 'running' ? 'TAGGING…' : 'SYNC COMPANIES'}
         </button>
-      </div>
-      {companySyncMessage && (
-        <div className={`sync-message sync-${companySyncStatus}`}>{companySyncMessage}</div>
-      )}
-
-      <div className="action-row">
         <button
           className="pixel-btn small"
           onClick={onOpenAiKey}
@@ -183,6 +192,37 @@ export default function Sidebar({
         >
           {hasOwnAiKey ? 'AI KEY: SET ✓' : 'SET AI KEY'}
         </button>
+      </div>
+      {companySyncMessage && (
+        <div className={`sync-message sync-${companySyncStatus}`}>{companySyncMessage}</div>
+      )}
+
+      <div className="action-row">
+        <button
+          className="pixel-btn small ghost"
+          onClick={onExportBackup}
+          title="Download your deck, streaks, and bookmarks as JSON"
+        >
+          EXPORT
+        </button>
+        <button
+          className="pixel-btn small ghost"
+          onClick={() => importInputRef.current?.click()}
+          title="Restore deck, streaks, and bookmarks from a JSON backup"
+        >
+          IMPORT
+        </button>
+        <input
+          ref={importInputRef}
+          type="file"
+          accept=".json,application/json"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) onImportBackup(file);
+            e.target.value = '';
+          }}
+        />
       </div>
 
       <input
@@ -216,27 +256,29 @@ export default function Sidebar({
         ))}
       </div>
 
-      <select className="tag-select" value={tag} onChange={(e) => onTagChange(e.target.value)}>
-        <option value="">All tags</option>
-        {tags.map((t) => (
-          <option key={t} value={t}>
-            {t}
-          </option>
-        ))}
-      </select>
+      <div className="filter-select-row">
+        <select className="tag-select" value={tag} onChange={(e) => onTagChange(e.target.value)}>
+          <option value="">All tags</option>
+          {tags.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
 
-      <select
-        className="tag-select"
-        value={companyFilter}
-        onChange={(e) => onCompanyFilterChange(e.target.value)}
-      >
-        <option value="">All companies</option>
-        {companies.map((c) => (
-          <option key={c} value={c}>
-            {c}
-          </option>
-        ))}
-      </select>
+        <select
+          className="tag-select"
+          value={companyFilter}
+          onChange={(e) => onCompanyFilterChange(e.target.value)}
+        >
+          <option value="">All companies</option>
+          {companies.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
 
       <select
         className="tag-select"

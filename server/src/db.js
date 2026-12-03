@@ -488,3 +488,124 @@ export function recordReminderSent(date, catUrl) {
   ).run(date, catUrl || null, Math.floor(Date.now() / 1000));
 }
 
+// ---- Full deck/progress export & restore ----
+
+export function listAllProblemDetails() {
+  return db
+    .prepare('SELECT * FROM problems ORDER BY title ASC')
+    .all()
+    .map((row) => ({
+      slug: row.slug,
+      questionId: row.question_id,
+      title: row.title,
+      difficulty: row.difficulty,
+      tags: JSON.parse(row.tags || '[]'),
+      contentHtml: row.content_html,
+      sampleTestcase: row.sample_testcase,
+      exampleTestcases: row.example_testcases,
+      code: row.code,
+      lang: row.lang,
+      submissionId: row.submission_id ?? null,
+      submittedAt: row.submitted_at,
+      syncedAt: row.synced_at,
+      source: row.source,
+      platform: row.platform,
+      sourceUrl: row.source_url,
+      companies: JSON.parse(row.companies || '[]'),
+      bookmarkCategory: row.bookmark_category || null,
+    }));
+}
+
+export function exportFullBackup() {
+  const problems = listAllProblemDetails();
+  const activity = db.prepare('SELECT date, count, points FROM activity ORDER BY date ASC').all();
+  const cardReviews = db.prepare('SELECT * FROM card_reviews').all().map((r) => ({
+    slug: r.slug,
+    lastReviewedAt: r.last_reviewed_at,
+    easeFactor: r.ease_factor,
+    intervalDays: r.interval_days,
+    reps: r.reps,
+    dueDate: r.due_date,
+  }));
+  const dailySets = db.prepare('SELECT * FROM daily_sets').all().map((row) => ({
+    date: row.date,
+    slugs: JSON.parse(row.slugs),
+    completedSlugs: JSON.parse(row.completed_slugs),
+    quiz: row.quiz ? JSON.parse(row.quiz) : null,
+    quizResults: JSON.parse(row.quiz_results),
+  }));
+  return { version: 1, problems, activity, cardReviews, dailySets };
+}
+
+export function importFullBackup(backup) {
+  if (!backup || !Array.isArray(backup.problems)) {
+    throw new Error('Invalid backup format.');
+  }
+  const restore = db.transaction((data) => {
+    for (const p of data.problems || []) {
+      upsertProblem({
+        slug: p.slug,
+        questionId: p.questionId ?? null,
+        title: p.title,
+        difficulty: p.difficulty || 'Medium',
+        tags: JSON.stringify(Array.isArray(p.tags) ? p.tags : []),
+        contentHtml: p.contentHtml || '',
+        sampleTestcase: p.sampleTestcase || '',
+        exampleTestcases: p.exampleTestcases || '',
+        code: p.code || '',
+        lang: p.lang || 'plaintext',
+        submissionId: p.submissionId ?? null,
+        submittedAt: p.submittedAt ?? 0,
+        syncedAt: p.syncedAt ?? 0,
+        source: p.source || 'manual',
+        platform: p.platform || 'leetcode',
+        sourceUrl: p.sourceUrl ?? null,
+      });
+      if (Array.isArray(p.companies) && p.companies.length > 0) {
+        setProblemCompanies(p.slug, p.companies);
+      }
+      if (p.bookmarkCategory) {
+        updateProblemFields(p.slug, { bookmarkCategory: p.bookmarkCategory });
+      }
+    }
+    for (const a of data.activity || []) {
+      db.prepare(
+        `INSERT INTO activity (date, count, points) VALUES (?, ?, ?)
+         ON CONFLICT(date) DO UPDATE SET
+           count = MAX(activity.count, excluded.count),
+           points = MAX(activity.points, excluded.points)`
+      ).run(a.date, a.count ?? 0, a.points ?? 0);
+    }
+    for (const r of data.cardReviews || []) {
+      updateCardSrs(
+        r.slug,
+        {
+          easeFactor: r.easeFactor ?? 2.5,
+          intervalDays: r.intervalDays ?? 0,
+          reps: r.reps ?? 0,
+          dueDate: r.dueDate ?? null,
+        },
+        r.lastReviewedAt || todayStr()
+      );
+    }
+    for (const d of data.dailySets || []) {
+      db.prepare(
+        `INSERT INTO daily_sets (date, slugs, completed_slugs, quiz, quiz_results)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(date) DO UPDATE SET
+           slugs = excluded.slugs,
+           completed_slugs = excluded.completed_slugs,
+           quiz = excluded.quiz,
+           quiz_results = excluded.quiz_results`
+      ).run(
+        d.date,
+        JSON.stringify(d.slugs || []),
+        JSON.stringify(d.completedSlugs || []),
+        d.quiz ? JSON.stringify(d.quiz) : null,
+        JSON.stringify(d.quizResults || {})
+      );
+    }
+  });
+  restore(backup);
+}
+

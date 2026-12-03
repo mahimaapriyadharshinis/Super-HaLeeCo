@@ -41,6 +41,22 @@ function localTodayStr() {
   return `${y}-${m}-${d}`;
 }
 
+function CompanyChips({ companies }: { companies: string[] }) {
+  if (companies.length === 0) return null;
+  return (
+    <div className="company-row">
+      {companies.slice(0, 8).map((c) => (
+        <span key={c} className="company-chip">
+          {c}
+        </span>
+      ))}
+      {companies.length > 8 && (
+        <span className="company-chip company-chip-more">+{companies.length - 8} more</span>
+      )}
+    </div>
+  );
+}
+
 function DailyCard({
   problem,
   onDone,
@@ -118,20 +134,7 @@ function DailyCard({
               />
             )}
           </div>
-          {problem.companies.length > 0 && (
-            <div className="company-row">
-              {problem.companies.slice(0, 8).map((c) => (
-                <span key={c} className="company-chip">
-                  {c}
-                </span>
-              ))}
-              {problem.companies.length > 8 && (
-                <span className="company-chip company-chip-more">
-                  +{problem.companies.length - 8} more
-                </span>
-              )}
-            </div>
-          )}
+          <CompanyChips companies={problem.companies} />
           <div className="problem-content" dangerouslySetInnerHTML={{ __html: cleanHtml }} />
           <div className="flip-hint">Click card or press space to reveal the code →</div>
         </div>
@@ -251,10 +254,12 @@ export default function DailyWork({
   onActivityChange,
   bookmarkCategories = [],
   onBookmark,
+  refreshKey = 0,
 }: {
   onActivityChange?: () => void;
   bookmarkCategories?: string[];
   onBookmark?: (slug: string, category: string | null) => Promise<void> | void;
+  refreshKey?: number;
 }) {
   const [dailySet, setDailySet] = useState<DailySet | null>(null);
   const [loading, setLoading] = useState(true);
@@ -290,7 +295,7 @@ export default function DailyWork({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshKey]);
 
   useEffect(() => {
     function checkDayRollover() {

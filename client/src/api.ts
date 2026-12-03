@@ -1,4 +1,38 @@
 import { geminiKeyHeaders } from './geminiKey';
+import {
+  clearStoredLeetCodeCreds,
+  leetCodeAuthHeaders,
+  setStoredLeetCodeCreds,
+} from './leetcodeAuth';
+import {
+  addMoreLocalDailyCards,
+  answerLocalDailyQuiz,
+  applyCompanyMapLocal,
+  completeLocalDailyCard,
+  createLocalManualProblem,
+  deleteLocalProblem,
+  ensureSeeded,
+  exportLocalBackup,
+  getAllLeetCodeSlugsLocal,
+  getKnownSubmissionMap,
+  getLocalActivity,
+  getLocalAnalysis,
+  getLocalProblem,
+  getLocalSolvedList,
+  getLocalTodaysDailySet,
+  getPendingQuizCardsLocal,
+  importLocalBackup,
+  listLocalBookmarkCategories,
+  listLocalCompanies,
+  listLocalProblems,
+  listLocalTags,
+  pingLocalActivity,
+  saveLocalDailyQuiz,
+  tagLocalProblemCompany,
+  updateLocalProblem,
+  upsertLocalProblems,
+  type StoredProblem,
+} from './localStore';
 
 export type Source = 'own' | 'manual' | 'ai';
 export type Platform = 'leetcode' | 'codeforces' | 'hackerrank';
@@ -30,6 +64,7 @@ export interface SyncSummary {
   totalAccepted: number;
   updated: number;
   skipped: number;
+  syncedProblems?: StoredProblem[];
 }
 
 export interface PublicQuestion {
@@ -82,6 +117,7 @@ export interface ActivityData {
 export interface AppConfig {
   aiEnabled: boolean;
   browserLoginSupported?: boolean;
+  isolatedStorage?: boolean;
 }
 
 export interface AuthStatus {
@@ -94,175 +130,17 @@ export interface LoginState {
   message: string;
 }
 
-async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `Request failed: ${res.status}`);
-  }
-  return res.json();
-}
-
-export function fetchConfig() {
-  return fetch('/api/config').then((r) => json<AppConfig>(r));
-}
-
-export function fetchProblems(params: {
-  difficulty?: string;
-  tag?: string;
-  q?: string;
-  source?: 'own' | 'public' | '';
-  company?: string;
-  bookmark?: string;
-}) {
-  const search = new URLSearchParams();
-  if (params.difficulty) search.set('difficulty', params.difficulty);
-  if (params.tag) search.set('tag', params.tag);
-  if (params.q) search.set('q', params.q);
-  if (params.source) search.set('source', params.source);
-  if (params.company) search.set('company', params.company);
-  if (params.bookmark) search.set('bookmark', params.bookmark);
-  return fetch(`/api/problems?${search}`).then((r) => json<ProblemSummary[]>(r));
-}
-
-export function fetchBookmarkCategories() {
-  return fetch('/api/bookmarks/categories').then((r) => json<string[]>(r));
-}
-
-export function fetchCompanies() {
-  return fetch('/api/companies').then((r) => json<string[]>(r));
-}
-
 export interface CompanySyncResult {
   tagged: number;
   totalChecked: number;
   companiesFound: number;
-}
-
-export function syncCompanyTags() {
-  return fetch('/api/companies/sync', { method: 'POST' }).then((r) => json<CompanySyncResult>(r));
-}
-
-export function fetchCompanyCatalog() {
-  return fetch('/api/companies/catalog').then((r) => json<string[]>(r));
+  companyMap?: Record<string, string[]>;
 }
 
 export interface CompanyProblem {
   slug: string;
   title: string;
   difficulty: string;
-}
-
-export function fetchCompanyProblemList(company: string) {
-  return fetch(`/api/companies/${encodeURIComponent(company)}/problems`).then((r) =>
-    json<CompanyProblem[]>(r)
-  );
-}
-
-export function tagProblemWithCompany(slug: string, company: string) {
-  return fetch(`/api/problems/${slug}/tag-company`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ company }),
-  }).then((r) => json<ProblemDetail>(r));
-}
-
-export function fetchTags() {
-  return fetch('/api/tags').then((r) => json<string[]>(r));
-}
-
-export function fetchProblem(slug: string) {
-  return fetch(`/api/problems/${slug}`).then((r) => json<ProblemDetail>(r));
-}
-
-export function updateProblem(slug: string, fields: Partial<ProblemDetail>) {
-  return fetch(`/api/problems/${slug}`, {
-    method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(fields),
-  }).then((r) => json<ProblemDetail>(r));
-}
-
-export function deleteProblem(slug: string) {
-  return fetch(`/api/problems/${slug}`, { method: 'DELETE' });
-}
-
-export function triggerSync() {
-  return fetch('/api/sync', { method: 'POST' }).then((r) => json<SyncSummary>(r));
-}
-
-export function searchLeetCode(q: string) {
-  const search = new URLSearchParams({ q });
-  return fetch(`/api/leetcode/search?${search}`).then((r) => json<PublicQuestion[]>(r));
-}
-
-export function fetchRandom(platform: Platform) {
-  const search = new URLSearchParams({ platform });
-  return fetch(`/api/random?${search}`).then((r) => json<RandomResult>(r));
-}
-
-export function importProblem(params: {
-  platform: Platform;
-  id: string;
-  generateSolution: boolean;
-  language?: string;
-}) {
-  return fetch('/api/problems/import', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...geminiKeyHeaders() },
-    body: JSON.stringify(params),
-  }).then((r) => json<ProblemDetail>(r));
-}
-
-export function createManualProblem(params: {
-  title: string;
-  difficulty: string;
-  tags: string[];
-  contentHtml: string;
-  code: string;
-  lang: string;
-}) {
-  return fetch('/api/problems/manual', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(params),
-  }).then((r) => json<ProblemDetail>(r));
-}
-
-export function pingActivity() {
-  return fetch('/api/activity/ping', { method: 'POST' }).then((r) => json<ActivityData>(r));
-}
-
-export function fetchAuthStatus() {
-  return fetch('/api/auth/status').then((r) => json<AuthStatus>(r));
-}
-
-export function startLogin() {
-  return fetch('/api/auth/login', { method: 'POST' }).then((r) => json<LoginState>(r));
-}
-
-export function fetchLoginStatus() {
-  return fetch('/api/auth/login/status').then((r) => json<LoginState>(r));
-}
-
-export function submitManualLogin(session: string, csrfToken: string) {
-  return fetch('/api/auth/manual', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ session, csrfToken }),
-  }).then((r) => json<AuthStatus>(r));
-}
-
-export function fetchActivity() {
-  return fetch('/api/activity').then((r) => json<ActivityData>(r));
-}
-
-export function fetchAnalysis() {
-  return fetch('/api/analysis').then((r) => json<TopicAnalysis>(r));
-}
-
-export function fetchSmartPick(platform: Platform) {
-  const search = new URLSearchParams({ platform });
-  return fetch(`/api/smart-pick?${search}`).then((r) => json<RandomResult>(r));
 }
 
 export interface DailySet {
@@ -283,15 +161,275 @@ export interface QuizItem {
   explanation: string;
 }
 
-export function fetchDailySet() {
+async function json<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Request failed: ${res.status}`);
+  }
+  return res.json();
+}
+
+let configPromise: Promise<AppConfig> | null = null;
+let seedPromise: Promise<void> | null = null;
+
+function getConfig(): Promise<AppConfig> {
+  if (!configPromise) {
+    configPromise = fetch('/api/config')
+      .then((r) => json<AppConfig>(r))
+      .catch(() => ({
+        aiEnabled: false,
+        browserLoginSupported: true,
+        isolatedStorage: false,
+      }));
+  }
+  return configPromise;
+}
+
+async function isIsolated(): Promise<boolean> {
+  const cfg = await getConfig();
+  if (!cfg.isolatedStorage) return false;
+  if (!seedPromise) {
+    seedPromise = ensureSeeded(() =>
+      fetch('/api/demo-deck').then((r) => json<StoredProblem[]>(r))
+    );
+  }
+  await seedPromise;
+  return true;
+}
+
+export function fetchConfig() {
+  return getConfig();
+}
+
+export async function fetchProblems(params: {
+  difficulty?: string;
+  tag?: string;
+  q?: string;
+  source?: 'own' | 'public' | '';
+  company?: string;
+  bookmark?: string;
+}) {
+  if (await isIsolated()) {
+    return listLocalProblems(params);
+  }
+  const search = new URLSearchParams();
+  if (params.difficulty) search.set('difficulty', params.difficulty);
+  if (params.tag) search.set('tag', params.tag);
+  if (params.q) search.set('q', params.q);
+  if (params.source) search.set('source', params.source);
+  if (params.company) search.set('company', params.company);
+  if (params.bookmark) search.set('bookmark', params.bookmark);
+  return fetch(`/api/problems?${search}`).then((r) => json<ProblemSummary[]>(r));
+}
+
+export async function fetchBookmarkCategories() {
+  if (await isIsolated()) return listLocalBookmarkCategories();
+  return fetch('/api/bookmarks/categories').then((r) => json<string[]>(r));
+}
+
+export async function fetchCompanies() {
+  if (await isIsolated()) return listLocalCompanies();
+  return fetch('/api/companies').then((r) => json<string[]>(r));
+}
+
+export async function syncCompanyTags() {
+  if (await isIsolated()) {
+    const slugs = await getAllLeetCodeSlugsLocal();
+    const res = await fetch('/api/companies/sync', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ slugs }),
+    }).then((r) => json<CompanySyncResult>(r));
+    if (res.companyMap) {
+      await applyCompanyMapLocal(res.companyMap);
+    }
+    return res;
+  }
+  return fetch('/api/companies/sync', { method: 'POST' }).then((r) => json<CompanySyncResult>(r));
+}
+
+export function fetchCompanyCatalog() {
+  return fetch('/api/companies/catalog').then((r) => json<string[]>(r));
+}
+
+export function fetchCompanyProblemList(company: string) {
+  return fetch(`/api/companies/${encodeURIComponent(company)}/problems`).then((r) =>
+    json<CompanyProblem[]>(r)
+  );
+}
+
+export async function tagProblemWithCompany(slug: string, company: string) {
+  if (await isIsolated()) return tagLocalProblemCompany(slug, company);
+  return fetch(`/api/problems/${slug}/tag-company`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ company }),
+  }).then((r) => json<ProblemDetail>(r));
+}
+
+export async function fetchTags() {
+  if (await isIsolated()) return listLocalTags();
+  return fetch('/api/tags').then((r) => json<string[]>(r));
+}
+
+export async function fetchProblem(slug: string) {
+  if (await isIsolated()) return getLocalProblem(slug);
+  return fetch(`/api/problems/${slug}`).then((r) => json<ProblemDetail>(r));
+}
+
+export async function updateProblem(slug: string, fields: Partial<ProblemDetail>) {
+  if (await isIsolated()) return updateLocalProblem(slug, fields);
+  return fetch(`/api/problems/${slug}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(fields),
+  }).then((r) => json<ProblemDetail>(r));
+}
+
+export async function deleteProblem(slug: string) {
+  if (await isIsolated()) {
+    await deleteLocalProblem(slug);
+    return;
+  }
+  await fetch(`/api/problems/${slug}`, { method: 'DELETE' });
+}
+
+export async function triggerSync() {
+  if (await isIsolated()) {
+    const knownSubmissions = await getKnownSubmissionMap();
+    const res = await fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...leetCodeAuthHeaders() },
+      body: JSON.stringify({ knownSubmissions }),
+    }).then((r) => json<SyncSummary>(r));
+    if (res.syncedProblems?.length) {
+      await upsertLocalProblems(res.syncedProblems);
+    }
+    return res;
+  }
+  return fetch('/api/sync', { method: 'POST' }).then((r) => json<SyncSummary>(r));
+}
+
+export function searchLeetCode(q: string) {
+  const search = new URLSearchParams({ q });
+  return fetch(`/api/leetcode/search?${search}`).then((r) => json<PublicQuestion[]>(r));
+}
+
+export function fetchRandom(platform: Platform) {
+  const search = new URLSearchParams({ platform });
+  return fetch(`/api/random?${search}`).then((r) => json<RandomResult>(r));
+}
+
+export async function importProblem(params: {
+  platform: Platform;
+  id: string;
+  generateSolution: boolean;
+  language?: string;
+}) {
+  const isolated = await isIsolated();
+  const problem = await fetch('/api/problems/import', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...geminiKeyHeaders() },
+    body: JSON.stringify(params),
+  }).then((r) => json<ProblemDetail>(r));
+  if (isolated) {
+    await upsertLocalProblems([problem]);
+  }
+  return problem;
+}
+
+export async function createManualProblem(params: {
+  title: string;
+  difficulty: string;
+  tags: string[];
+  contentHtml: string;
+  code: string;
+  lang: string;
+}) {
+  if (await isIsolated()) return createLocalManualProblem(params);
+  return fetch('/api/problems/manual', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(params),
+  }).then((r) => json<ProblemDetail>(r));
+}
+
+export async function pingActivity() {
+  if (await isIsolated()) return pingLocalActivity();
+  return fetch('/api/activity/ping', { method: 'POST' }).then((r) => json<ActivityData>(r));
+}
+
+export async function fetchAuthStatus() {
+  const cfg = await getConfig();
+  if (cfg.isolatedStorage) {
+    return fetch('/api/auth/status', { headers: leetCodeAuthHeaders() }).then((r) =>
+      json<AuthStatus>(r)
+    );
+  }
+  return fetch('/api/auth/status').then((r) => json<AuthStatus>(r));
+}
+
+export function startLogin() {
+  return fetch('/api/auth/login', { method: 'POST' }).then((r) => json<LoginState>(r));
+}
+
+export function fetchLoginStatus() {
+  return fetch('/api/auth/login/status').then((r) => json<LoginState>(r));
+}
+
+export async function submitManualLogin(session: string, csrfToken: string) {
+  const cfg = await getConfig();
+  const auth = await fetch('/api/auth/manual', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ session, csrfToken }),
+  }).then((r) => json<AuthStatus>(r));
+  if (cfg.isolatedStorage && auth.connected) {
+    setStoredLeetCodeCreds(session, csrfToken);
+  }
+  return auth;
+}
+
+export async function disconnectLeetCode() {
+  clearStoredLeetCodeCreds();
+  return { connected: false, username: null } as AuthStatus;
+}
+
+export async function fetchActivity() {
+  if (await isIsolated()) return getLocalActivity();
+  return fetch('/api/activity').then((r) => json<ActivityData>(r));
+}
+
+export async function fetchAnalysis() {
+  if (await isIsolated()) return getLocalAnalysis();
+  return fetch('/api/analysis').then((r) => json<TopicAnalysis>(r));
+}
+
+export async function fetchSmartPick(platform: Platform) {
+  if (await isIsolated()) {
+    const solved = await getLocalSolvedList();
+    return fetch('/api/smart-pick', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ platform, solved }),
+    }).then((r) => json<RandomResult>(r));
+  }
+  const search = new URLSearchParams({ platform });
+  return fetch(`/api/smart-pick?${search}`).then((r) => json<RandomResult>(r));
+}
+
+export async function fetchDailySet() {
+  if (await isIsolated()) return getLocalTodaysDailySet();
   return fetch('/api/daily').then((r) => json<DailySet>(r));
 }
 
-export function addMoreDailyCards() {
+export async function addMoreDailyCards() {
+  if (await isIsolated()) return addMoreLocalDailyCards();
   return fetch('/api/daily/more', { method: 'POST' }).then((r) => json<DailySet>(r));
 }
 
-export function completeDailyCard(slug: string) {
+export async function completeDailyCard(slug: string) {
+  if (await isIsolated()) return completeLocalDailyCard(slug);
   return fetch('/api/daily/complete', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -299,11 +437,24 @@ export function completeDailyCard(slug: string) {
   }).then((r) => json<DailySet>(r));
 }
 
-export function fetchDailyQuiz() {
+export async function fetchDailyQuiz() {
+  if (await isIsolated()) {
+    const { existingQuiz, pendingCards } = await getPendingQuizCardsLocal();
+    if (pendingCards.length === 0) return existingQuiz;
+    const newItems = await fetch('/api/daily/quiz', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...geminiKeyHeaders() },
+      body: JSON.stringify({ cards: pendingCards }),
+    }).then((r) => json<QuizItem[]>(r));
+    const combined = [...existingQuiz, ...newItems];
+    await saveLocalDailyQuiz(combined);
+    return combined;
+  }
   return fetch('/api/daily/quiz', { headers: geminiKeyHeaders() }).then((r) => json<QuizItem[]>(r));
 }
 
-export function answerDailyQuiz(slug: string, correct: boolean) {
+export async function answerDailyQuiz(slug: string, correct: boolean) {
+  if (await isIsolated()) return answerLocalDailyQuiz(slug, correct);
   return fetch('/api/daily/quiz/answer', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -311,3 +462,19 @@ export function answerDailyQuiz(slug: string, correct: boolean) {
   }).then((r) => json<DailySet>(r));
 }
 
+export async function exportBackupData() {
+  if (await isIsolated()) return exportLocalBackup();
+  return fetch('/api/backup').then((r) => json<unknown>(r));
+}
+
+export async function importBackupData(backup: unknown) {
+  if (await isIsolated()) {
+    await importLocalBackup(backup as Parameters<typeof importLocalBackup>[0]);
+    return { ok: true };
+  }
+  return fetch('/api/backup', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(backup),
+  }).then((r) => json<{ ok: boolean }>(r));
+}

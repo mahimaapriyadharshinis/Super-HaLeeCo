@@ -7,7 +7,11 @@ import { generateSolution, aiEnabled } from './aiGenerate.js';
 // Shared by the /api/problems/import route and the demo-mode seed script —
 // fetches a public problem from whichever judge and normalizes it into the
 // shape upsertProblem expects.
-export async function importPublicProblem(platform, id, { wantSolution = false, language, apiKey } = {}) {
+export async function importPublicProblem(
+  platform,
+  id,
+  { wantSolution = false, language, apiKey, persist = true } = {}
+) {
   let slug, title, difficulty, tags, contentHtml, sourceUrl, questionId, sampleTestcase, exampleTestcases;
 
   if (platform === 'leetcode') {
@@ -44,8 +48,10 @@ export async function importPublicProblem(platform, id, { wantSolution = false, 
 
   // Never let an import clobber a real synced solve of yours that happens
   // to share the same slug (e.g. re-importing "two-sum" for an AI answer).
-  const existing = getProblem(slug);
-  if (existing && existing.source === 'own') return existing;
+  if (persist) {
+    const existing = getProblem(slug);
+    if (existing && existing.source === 'own') return existing;
+  }
 
   let code = '';
   let source = 'manual';
@@ -57,23 +63,35 @@ export async function importPublicProblem(platform, id, { wantSolution = false, 
     lang = language || 'Python';
   }
 
-  upsertProblem({
+  const now = Math.floor(Date.now() / 1000);
+  const record = {
     slug,
     questionId: questionId ?? null,
     title,
     difficulty,
-    tags: JSON.stringify(tags),
+    tags,
     contentHtml,
     sampleTestcase: sampleTestcase ?? '',
     exampleTestcases: exampleTestcases ?? '',
     code,
     lang,
-    submissionId: null,
-    submittedAt: Math.floor(Date.now() / 1000),
-    syncedAt: Math.floor(Date.now() / 1000),
+    submittedAt: now,
+    syncedAt: now,
     source,
     platform,
     sourceUrl,
+    companies: [],
+    bookmarkCategory: null,
+  };
+
+  if (!persist) {
+    return record;
+  }
+
+  upsertProblem({
+    ...record,
+    tags: JSON.stringify(tags),
+    submissionId: null,
   });
 
   return getProblem(slug);

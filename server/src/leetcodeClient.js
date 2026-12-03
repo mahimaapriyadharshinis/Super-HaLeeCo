@@ -1,16 +1,16 @@
 const GRAPHQL_URL = 'https://leetcode.com/graphql';
 
-function buildCookieHeader() {
-  const session = process.env.LEETCODE_SESSION;
-  const csrf = process.env.LEETCODE_CSRFTOKEN;
+function buildCookieHeader(creds) {
+  const session = creds?.session ?? process.env.LEETCODE_SESSION;
+  const csrf = creds?.csrfToken ?? process.env.LEETCODE_CSRFTOKEN;
   if (!session || !csrf) {
     throw new Error('Not connected to LeetCode yet. Click "Connect LeetCode" in the sidebar.');
   }
   return { cookie: `LEETCODE_SESSION=${session}; csrftoken=${csrf}`, csrf };
 }
 
-async function gqlFetch(query, variables) {
-  const { cookie, csrf } = buildCookieHeader();
+async function gqlFetch(query, variables, creds) {
+  const { cookie, csrf } = buildCookieHeader(creds);
   return rawGqlFetch(query, variables, { cookie, 'x-csrftoken': csrf });
 }
 
@@ -65,8 +65,8 @@ const SUBMISSION_LIST_QUERY = `
   }
 `;
 
-export async function fetchSubmissionPage(offset, limit, lastKey) {
-  const data = await gqlFetch(SUBMISSION_LIST_QUERY, { offset, limit, lastKey: lastKey ?? null });
+export async function fetchSubmissionPage(offset, limit, lastKey, creds) {
+  const data = await gqlFetch(SUBMISSION_LIST_QUERY, { offset, limit, lastKey: lastKey ?? null }, creds);
   return data.submissionList;
 }
 
@@ -94,8 +94,8 @@ const SUBMISSION_DETAILS_QUERY = `
   }
 `;
 
-export async function fetchSubmissionDetails(submissionId) {
-  const data = await gqlFetch(SUBMISSION_DETAILS_QUERY, { submissionId: Number(submissionId) });
+export async function fetchSubmissionDetails(submissionId, creds) {
+  const data = await gqlFetch(SUBMISSION_DETAILS_QUERY, { submissionId: Number(submissionId) }, creds);
   return data.submissionDetails;
 }
 
@@ -222,8 +222,8 @@ const USER_STATUS_QUERY = `
 
 // Whoever the configured session cookie belongs to — used to confirm a
 // browser login actually worked and to show "connected as X" in the UI.
-export async function fetchCurrentUsername() {
-  const data = await gqlFetch(USER_STATUS_QUERY, {});
+export async function fetchCurrentUsername(creds) {
+  const data = await gqlFetch(USER_STATUS_QUERY, {}, creds);
   if (!data.userStatus?.isSignedIn) return null;
   return data.userStatus.username;
 }

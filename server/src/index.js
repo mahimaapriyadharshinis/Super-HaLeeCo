@@ -18,6 +18,9 @@ import {
   listAllCompanies,
   getAllLeetCodeSlugs,
   listBookmarkCategories,
+  listAllProblemDetails,
+  exportFullBackup,
+  importFullBackup,
 } from './db.js';
 import { buildCompanySlugMap, listCompanyCatalog, fetchCompanyProblems } from './companyTagsClient.js';
 import { runSync } from './sync.js';
@@ -47,6 +50,7 @@ import {
   addMoreDailyCards,
   completeDailyCard,
   getOrGenerateQuiz,
+  generateQuizForCards,
   answerQuizQuestion,
 } from './daily.js';
 import { runDailyReminder } from './reminderAgent.js';
@@ -58,8 +62,16 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '20mb' }));
 
+function isIsolatedMode() {
+  return process.env.DEMO_MODE === 'true';
+}
+
 app.get('/api/config', (_req, res) => {
-  res.json({ aiEnabled: aiEnabled(), browserLoginSupported: browserLoginSupported() });
+  res.json({
+    aiEnabled: aiEnabled(),
+    browserLoginSupported: browserLoginSupported(),
+    isolatedStorage: isIsolatedMode(),
+  });
 });
 
 // A visitor's own Gemini key, sent per-request from their browser's AI Key
@@ -70,9 +82,27 @@ function personalGeminiKey(req) {
   return req.get('x-gemini-key')?.trim() || undefined;
 }
 
+function personalLeetCodeCreds(req) {
+  const session = req.get('x-leetcode-session')?.trim();
+  const csrfToken = req.get('x-leetcode-csrftoken')?.trim();
+  return session && csrfToken ? { session, csrfToken } : null;
+}
+
 // ---- LeetCode login (browser-assisted, no passwords touch this app) ----
 
-app.get('/api/auth/status', async (_req, res) => {
+app.get('/api/auth/status', async (req, res) => {
+  if (isIsolatedMode()) {
+    const creds = personalLeetCodeCreds(req);
+    if (!creds) return res.json({ connected: false, username: null });
+    let username = null;
+    try {
+      username = await fetchCurrentUsername(creds);
+    } catch {
+      username = null;
+    }
+    return res.json({ connected: !!username, username });
+  }
+
   const connected = !!(process.env.LEETCODE_SESSION && process.env.LEETCODE_CSRFTOKEN);
   let username = null;
   if (connected) {
@@ -102,6 +132,22 @@ app.post('/api/auth/manual', async (req, res) => {
   if (!session || !csrfToken) {
     return res.status(400).json({ error: 'Both session and csrfToken are required' });
   }
+
+  if (isIsolatedMode()) {
+    try {
+      const username = await fetchCurrentUsername({ session, csrfToken });
+      if (!username) {
+        return res.status(400).json({
+          error:
+            'LeetCode says this session is not signed in — double check you copied both values while logged in.',
+        });
+      }
+      return res.json({ connected: true, username });
+    } catch (err) {
+      return res.status(400).json({ error: `Couldn't verify session: ${err.message}` });
+    }
+  }
+
   process.env.LEETCODE_SESSION = session;
   process.env.LEETCODE_CSRFTOKEN = csrfToken;
   updateEnvFile({ LEETCODE_SESSION: session, LEETCODE_CSRFTOKEN: csrfToken });
@@ -130,14 +176,56 @@ app.get('/api/companies', (_req, res) => {
   res.json(listAllCompanies());
 });
 
+app.get('/api/demo-deck', (_req, res) => {
+  res.json(listAllProblemDetails());
+});
+
+app.get('/api/backup', (_req, res) => {
+  if (isIsolatedMode()) {
+    return res.status(403).json({ error: 'Server backup is disabled in hosted mode.' });
+  }
+  res.json(exportFullBackup());
+});
+
+app.post('/api/backup', (req, res) => {
+  if (isIsolatedMode()) {
+    return res.status(403).json({ error: 'Server backup restore is disabled in hosted mode.' });
+  }
+  try {
+    importFullBackup(req.body);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 let companySyncInProgress = false;
-app.post('/api/companies/sync', async (_req, res) => {
+app.post('/api/companies/sync', async (req, res) => {
   if (companySyncInProgress) {
     return res.status(409).json({ error: 'A company-tag sync is already running.' });
   }
   companySyncInProgress = true;
   try {
     const slugMap = await buildCompanySlugMap();
+    if (isIsolatedMode()) {
+      const targetSlugs = Array.isArray(req.body?.slugs) ? req.body.slugs : [];
+      const companyMap = {};
+      let tagged = 0;
+      for (const slug of targetSlugs) {
+        const companies = slugMap.get(slug);
+        if (companies && companies.size > 0) {
+          companyMap[slug] = [...companies].sort();
+          tagged++;
+        }
+      }
+      return res.json({
+        tagged,
+        totalChecked: targetSlugs.length,
+        companiesFound: slugMap.size,
+        companyMap,
+      });
+    }
+
     const ourSlugs = getAllLeetCodeSlugs();
     let tagged = 0;
     for (const slug of ourSlugs) {
@@ -207,7 +295,23 @@ app.delete('/api/problems/:slug', (req, res) => {
 
 let syncInProgress = false;
 
-app.post('/api/sync', async (_req, res) => {
+app.post('/api/sync', async (req, res) => {
+  if (isIsolatedMode()) {
+    const creds = personalLeetCodeCreds(req);
+    if (!creds) {
+      return res.status(401).json({
+        error: 'Connect LeetCode with your cookies first (saved only in your browser).',
+      });
+    }
+    try {
+      const knownSubmissions = req.body?.knownSubmissions || {};
+      const summary = await runSync({ credentials: creds, knownSubmissions, persist: false });
+      return res.json(summary);
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
   if (syncInProgress) {
     return res.status(409).json({ error: 'A sync is already running' });
   }
@@ -314,6 +418,15 @@ app.get('/api/daily/quiz', async (req, res) => {
   }
 });
 
+app.post('/api/daily/quiz', async (req, res) => {
+  try {
+    const cards = Array.isArray(req.body?.cards) ? req.body.cards : [];
+    res.json(await generateQuizForCards(cards, personalGeminiKey(req)));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 app.post('/api/daily/quiz/answer', (req, res) => {
   try {
     res.json(answerQuizQuestion(req.body.slug, !!req.body.correct));
@@ -324,53 +437,71 @@ app.post('/api/daily/quiz/answer', (req, res) => {
 
 // Like /api/random, but biased toward important topics you haven't solved
 // (or have solved the least) instead of picking uniformly at random.
+async function handleSmartPick(platform, solved) {
+  const topic = pickWeakTopic(solved);
+
+  if (platform === 'leetcode') {
+    try {
+      const q = await fetchRandomQuestionByTag(
+        topic.slug,
+        solved.map((p) => p.slug)
+      );
+      return {
+        platform,
+        id: q.titleSlug,
+        title: q.title,
+        difficulty: q.difficulty,
+        tags: q.topicTags.map((t) => t.name),
+        topic: topic.name,
+      };
+    } catch {
+      const q = await fetchRandomPublicQuestion();
+      return {
+        platform,
+        id: q.titleSlug,
+        title: q.title,
+        difficulty: q.difficulty,
+        tags: q.topicTags.map((t) => t.name),
+        topic: null,
+      };
+    }
+  }
+
+  if (platform === 'codeforces') {
+    const p =
+      (await fetchRandomCodeforcesProblemByTopic(topic.slug)) ?? (await fetchRandomCodeforcesProblem());
+    return {
+      platform,
+      id: `${p.contestId}:${p.index}`,
+      title: `${p.contestId}${p.index}. ${p.name}`,
+      difficulty: p.difficulty,
+      tags: p.rating ? [...p.tags, `rating ${p.rating}`] : p.tags,
+      topic: topic.name,
+    };
+  }
+
+  return null;
+}
+
 app.get('/api/smart-pick', async (req, res) => {
   const platform = req.query.platform || 'leetcode';
   try {
     const solved = listSolvedProblems();
-    const topic = pickWeakTopic(solved);
+    const result = await handleSmartPick(platform, solved);
+    if (!result) return res.status(400).json({ error: `Smart Pick isn't available for "${platform}" yet` });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
-    if (platform === 'leetcode') {
-      try {
-        const q = await fetchRandomQuestionByTag(
-          topic.slug,
-          solved.map((p) => p.slug)
-        );
-        return res.json({
-          platform,
-          id: q.titleSlug,
-          title: q.title,
-          difficulty: q.difficulty,
-          tags: q.topicTags.map((t) => t.name),
-          topic: topic.name,
-        });
-      } catch {
-        const q = await fetchRandomPublicQuestion();
-        return res.json({
-          platform,
-          id: q.titleSlug,
-          title: q.title,
-          difficulty: q.difficulty,
-          tags: q.topicTags.map((t) => t.name),
-          topic: null,
-        });
-      }
-    }
-
-    if (platform === 'codeforces') {
-      const p =
-        (await fetchRandomCodeforcesProblemByTopic(topic.slug)) ?? (await fetchRandomCodeforcesProblem());
-      return res.json({
-        platform,
-        id: `${p.contestId}:${p.index}`,
-        title: `${p.contestId}${p.index}. ${p.name}`,
-        difficulty: p.difficulty,
-        tags: p.rating ? [...p.tags, `rating ${p.rating}`] : p.tags,
-        topic: topic.name,
-      });
-    }
-
-    res.status(400).json({ error: `Smart Pick isn't available for "${platform}" yet` });
+app.post('/api/smart-pick', async (req, res) => {
+  const platform = req.body?.platform || 'leetcode';
+  try {
+    const solved = Array.isArray(req.body?.solved) ? req.body.solved : listSolvedProblems();
+    const result = await handleSmartPick(platform, solved);
+    if (!result) return res.status(400).json({ error: `Smart Pick isn't available for "${platform}" yet` });
+    res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -386,6 +517,7 @@ app.post('/api/problems/import', async (req, res) => {
       wantSolution,
       language,
       apiKey: personalGeminiKey(req),
+      persist: !isIsolatedMode(),
     });
     res.json(problem);
   } catch (err) {

@@ -156,6 +156,33 @@ export function completeDailyCard(slug) {
   return hydrate(updated);
 }
 
+export async function generateQuizForCards(problems, apiKey) {
+  const newItems = [];
+  let lastError = null;
+  for (const problem of problems) {
+    if (!problem?.code) continue;
+    try {
+      const q = await generateQuizQuestion({
+        title: problem.title,
+        contentHtml: problem.contentHtml,
+        code: problem.code,
+        lang: problem.lang,
+        apiKey,
+      });
+      newItems.push({ slug: problem.slug, title: problem.title, ...q });
+    } catch (err) {
+      // One problem's quiz question failing shouldn't sink the whole quiz —
+      // but if every single one failed (e.g. API quota exhausted), don't
+      // silently save an empty quiz that reads as "already finished, 0/0".
+      lastError = err;
+    }
+  }
+  if (newItems.length === 0) {
+    throw lastError ?? new Error('No quiz questions could be generated.');
+  }
+  return newItems;
+}
+
 export async function getOrGenerateQuiz(apiKey) {
   const today = todayStr();
   const set = getDailySet(today);
@@ -172,30 +199,8 @@ export async function getOrGenerateQuiz(apiKey) {
   const pending = set.slugs.filter((slug) => !covered.has(slug));
   if (pending.length === 0) return existingQuiz;
 
-  const newItems = [];
-  let lastError = null;
-  for (const slug of pending) {
-    const problem = getProblem(slug);
-    if (!problem?.code) continue;
-    try {
-      const q = await generateQuizQuestion({
-        title: problem.title,
-        contentHtml: problem.contentHtml,
-        code: problem.code,
-        lang: problem.lang,
-        apiKey,
-      });
-      newItems.push({ slug, title: problem.title, ...q });
-    } catch (err) {
-      // One problem's quiz question failing shouldn't sink the whole quiz —
-      // but if every single one failed (e.g. API quota exhausted), don't
-      // silently save an empty quiz that reads as "already finished, 0/0".
-      lastError = err;
-    }
-  }
-  if (newItems.length === 0) {
-    throw lastError ?? new Error('No quiz questions could be generated.');
-  }
+  const problems = pending.map((slug) => getProblem(slug)).filter(Boolean);
+  const newItems = await generateQuizForCards(problems, apiKey);
   const quiz = [...existingQuiz, ...newItems];
   saveDailyQuiz(today, quiz);
   return quiz;

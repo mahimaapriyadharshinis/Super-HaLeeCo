@@ -195,6 +195,22 @@ describe('edge cases and cleanup', () => {
     db.updateProblemFields('two-sum', { bookmarkCategory: null });
     expect(db.listBookmarkCategories()).toEqual(['Tricky']);
   });
+
+  it('exports and imports full backup cleanly', () => {
+    seedSolved('two-sum', 'Two Sum');
+    db.updateProblemFields('two-sum', { bookmarkCategory: 'Interview' });
+    db.addPoints('2026-12-02', 5, 3);
+
+    const backup = db.exportFullBackup();
+    expect(backup.problems.length).toBe(1);
+    expect(backup.activity.length).toBe(1);
+
+    resetAll();
+    expect(db.listProblems({}).length).toBe(0);
+
+    db.importFullBackup(backup);
+    expect(db.getProblem('two-sum').bookmarkCategory).toBe('Interview');
+  });
 });
 
 describe('SM-2 rotation over multiple days', () => {
