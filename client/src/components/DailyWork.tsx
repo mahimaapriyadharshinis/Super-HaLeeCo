@@ -11,6 +11,7 @@ import {
 import type { DailySet, ProblemDetail, QuizItem } from '../api';
 import PixelLoader from './PixelLoader';
 import BookmarkButton from './BookmarkButton';
+import PixelGlitterBurst from './PixelGlitterBurst';
 
 const LANG_ALIASES: Record<string, string> = {
   python3: 'python',
@@ -185,7 +186,7 @@ function QuizBox({
   item: QuizItem;
   index: number;
   total: number;
-  onAnswered: (slug: string) => void;
+  onAnswered: (slug: string, correct: boolean) => void;
   onAdvance: (nextSet: DailySet) => void;
   onError: (msg: string) => void;
 }) {
@@ -195,10 +196,11 @@ function QuizBox({
   async function handleSelectOption(optionIndex: number) {
     if (selected !== null) return;
     setSelected(optionIndex);
+    const correct = optionIndex === item.correctIndex;
     try {
-      const updated = await answerDailyQuiz(item.slug, optionIndex === item.correctIndex);
+      const updated = await answerDailyQuiz(item.slug, correct);
       setPendingSet(updated);
-      onAnswered(item.slug);
+      onAnswered(item.slug, correct);
     } catch (err) {
       setSelected(null);
       onError(err instanceof Error ? err.message : 'Failed to record answer');
@@ -267,6 +269,11 @@ export default function DailyWork({
   const [quizLoading, setQuizLoading] = useState(false);
   const [moreLoading, setMoreLoading] = useState(false);
   const [pendingAnswerSlug, setPendingAnswerSlug] = useState<string | null>(null);
+  const [burst, setBurst] = useState<{
+    key: number;
+    intensity: 'normal' | 'big';
+    badge: string;
+  }>({ key: 0, intensity: 'normal', badge: '' });
 
   const quiz = dailySet?.quiz ?? [];
   const quizCoveredSlugs = new Set(quiz.map((q) => q.slug));
@@ -324,6 +331,13 @@ export default function DailyWork({
       const updated = await completeDailyCard(slug);
       setDailySet(updated);
       onActivityChange?.();
+      const allCardsFinished =
+        updated.completedSlugs.length >= updated.slugs.length && updated.slugs.length > 0;
+      setBurst((prev) => ({
+        key: prev.key + 1,
+        intensity: allCardsFinished ? 'big' : 'normal',
+        badge: '+1 PT!',
+      }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to mark card complete');
     }
@@ -403,7 +417,13 @@ export default function DailyWork({
   const progressPct = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : 0;
 
   return (
-    <div className="daily-work">
+    <>
+      <PixelGlitterBurst
+        burstKey={burst.key}
+        intensity={burst.intensity}
+        badgeText={burst.badge}
+      />
+      <div className="daily-work">
       <div className="daily-progress pixel-panel">
         <div className="daily-progress-header">
           <span className="daily-progress-label">TODAY'S WORK</span>
@@ -446,9 +466,16 @@ export default function DailyWork({
           item={quiz[quizIndex]}
           index={quizIndex}
           total={quiz.length}
-          onAnswered={(slug) => {
+          onAnswered={(slug, correct) => {
             setPendingAnswerSlug(slug);
             onActivityChange?.();
+            if (correct) {
+              setBurst((prev) => ({
+                key: prev.key + 1,
+                intensity: 'normal',
+                badge: '+2 PTS!',
+              }));
+            }
           }}
           onAdvance={(nextSet) => {
             setPendingAnswerSlug(null);
@@ -491,6 +518,7 @@ export default function DailyWork({
           </p>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }

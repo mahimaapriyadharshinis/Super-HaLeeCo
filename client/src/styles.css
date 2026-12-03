@@ -491,12 +491,56 @@ select:focus {
 
 /* ---------- Main / deck ---------- */
 .main {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   padding: 24px;
   overflow: hidden;
+}
+
+.pixel-glitter-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pixel-glitter-badge {
+  position: absolute;
+  top: 18px;
+  right: 28px;
+  z-index: 4;
+  pointer-events: none;
+  font-family: var(--pixel-font);
+  font-size: 13px;
+  color: var(--neon-bright);
+  text-shadow: 0 0 10px rgba(57, 255, 106, 0.85);
+  animation: pixel-glitter-float 1.1s steps(12, end) forwards;
+}
+
+@keyframes pixel-glitter-float {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-28px) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pixel-glitter-badge {
+    display: none;
+  }
 }
 
 .empty-main {
@@ -752,6 +796,8 @@ select:focus {
 
 /* ---------- Today's Work ---------- */
 .daily-work {
+  position: relative;
+  z-index: 1;
   width: min(880px, 90vw);
   flex: 1;
   min-height: 0;

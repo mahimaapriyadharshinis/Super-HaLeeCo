@@ -67,6 +67,7 @@ describe('DailyWork', () => {
     await waitFor(() => expect(api.completeDailyCard).toHaveBeenCalledWith('a'));
     expect(onActivityChange).toHaveBeenCalled();
     expect(await screen.findByText('Solve: Problem B')).toBeInTheDocument();
+    expect(screen.getByText('+1 PT!')).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
   });
 
