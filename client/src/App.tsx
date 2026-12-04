@@ -63,6 +63,7 @@ export default function App() {
   const [showAddPanel, setShowAddPanel] = useState(false);
   const pendingSlugRef = useRef<string | null>(null);
   const shuffleSeenRef = useRef<Set<string>>(new Set());
+  const lastScrollZoneRef = useRef<'sidebar' | 'main'>('main');
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [loginState, setLoginState] = useState<LoginState | null>(null);
   const [offline, setOffline] = useState(!navigator.onLine);
@@ -237,38 +238,104 @@ export default function App() {
   }, [problems, index]);
 
   useEffect(() => {
-    function resolveScrollTarget(target: EventTarget | null): HTMLElement | null {
+    document.querySelector<HTMLElement>('.main')?.scrollTo({ top: 0 });
+  }, [view, current?.slug]);
+
+  useEffect(() => {
+    function canScroll(el: HTMLElement | null, dir: 1 | -1): el is HTMLElement {
+      if (!el || el.scrollHeight - el.clientHeight <= 1) return false;
+      if (dir > 0) return el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+      return el.scrollTop > 1;
+    }
+
+    function firstScrollable(
+      candidates: (HTMLElement | null)[],
+      dir: 1 | -1
+    ): HTMLElement | null {
+      for (const el of candidates) {
+        if (canScroll(el, dir)) return el;
+      }
+      return (
+        candidates.find((el): el is HTMLElement => Boolean(el && el.scrollHeight - el.clientHeight > 1)) ??
+        null
+      );
+    }
+
+    function updateZone(target: EventTarget | null) {
+      if (!(target instanceof HTMLElement)) return;
+      if (target.closest('.main')) {
+        lastScrollZoneRef.current = 'main';
+      } else if (
+        target.closest('.sidebar') &&
+        !target.closest('.view-tabs') &&
+        !target.closest('.problem-list li')
+      ) {
+        lastScrollZoneRef.current = 'sidebar';
+      }
+    }
+
+    function resolveScrollTarget(target: EventTarget | null, dir: 1 | -1): HTMLElement | null {
       if (showAddPanel) {
-        const results = document.querySelector<HTMLElement>('.add-panel .public-results');
-        if (results && results.scrollHeight > results.clientHeight) return results;
-        return document.querySelector<HTMLElement>('.add-panel');
+        return firstScrollable(
+          [
+            document.querySelector<HTMLElement>('.add-panel .public-results'),
+            document.querySelector<HTMLElement>('.add-panel'),
+          ],
+          dir
+        );
       }
-      if (target instanceof HTMLElement && target.closest('.sidebar')) {
-        const list = document.querySelector<HTMLElement>('.problem-list');
-        if (list && list.scrollHeight > list.clientHeight) return list;
-        return document.querySelector<HTMLElement>('.sidebar');
+      if (
+        lastScrollZoneRef.current === 'sidebar' &&
+        target instanceof HTMLElement &&
+        target.closest('.sidebar')
+      ) {
+        return firstScrollable(
+          [
+            document.querySelector<HTMLElement>('.problem-list'),
+            document.querySelector<HTMLElement>('.sidebar'),
+          ],
+          dir
+        );
       }
+      const mainEl = document.querySelector<HTMLElement>('.main');
       if (view === 'analysis') {
-        return document.querySelector<HTMLElement>('.analysis-view');
+        return firstScrollable([document.querySelector<HTMLElement>('.analysis-view'), mainEl], dir);
       }
       const flippedCard = document.querySelector<HTMLElement>(
         '.main .flashcard.is-flipped .flashcard-back'
       );
       if (flippedCard) {
-        const codeBlock = flippedCard.querySelector<HTMLElement>('.code-block');
-        if (codeBlock && codeBlock.scrollHeight > codeBlock.clientHeight) {
-          return codeBlock;
-        }
-        return flippedCard;
+        return firstScrollable(
+          [
+            flippedCard.querySelector<HTMLElement>('.code-block'),
+            flippedCard,
+            view === 'daily' ? document.querySelector<HTMLElement>('.daily-work') : null,
+            mainEl,
+          ],
+          dir
+        );
       }
       const frontCard = document.querySelector<HTMLElement>(
         '.main .flashcard:not(.is-flipped) .flashcard-front'
       );
-      if (frontCard) return frontCard;
-      if (view === 'daily') {
-        return document.querySelector<HTMLElement>('.daily-work');
+      if (frontCard) {
+        return firstScrollable(
+          [
+            frontCard,
+            view === 'daily' ? document.querySelector<HTMLElement>('.daily-work') : null,
+            mainEl,
+          ],
+          dir
+        );
       }
-      return null;
+      if (view === 'daily') {
+        return firstScrollable([document.querySelector<HTMLElement>('.daily-work'), mainEl], dir);
+      }
+      return firstScrollable([mainEl], dir);
+    }
+
+    function onPointerOrWheel(e: Event) {
+      updateZone(e.target);
     }
 
     function onKey(e: KeyboardEvent) {
@@ -288,7 +355,9 @@ export default function App() {
         e.code === 'Home' ||
         e.code === 'End'
       ) {
-        const el = resolveScrollTarget(e.target);
+        const dir: 1 | -1 =
+          e.code === 'ArrowDown' || e.code === 'PageDown' || e.code === 'End' ? 1 : -1;
+        const el = resolveScrollTarget(e.target, dir);
         if (el) {
           e.preventDefault();
           const step = 64;
@@ -317,8 +386,14 @@ export default function App() {
         shuffle();
       }
     }
+    window.addEventListener('pointerdown', onPointerOrWheel, { passive: true });
+    window.addEventListener('wheel', onPointerOrWheel, { passive: true });
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerOrWheel);
+      window.removeEventListener('wheel', onPointerOrWheel);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [view, showAddPanel, showKeyModal, goNext, goPrev, shuffle]);
 
   async function handleSync() {
@@ -572,6 +647,13 @@ export default function App() {
         onBookmarkFilterChange={setBookmarkFilter}
         onSourceFilterChange={setSourceFilter}
         onSelect={(slug) => {
+          lastScrollZoneRef.current = 'main';
+          if (
+            document.activeElement instanceof HTMLElement &&
+            document.activeElement.closest('.sidebar')
+          ) {
+            document.activeElement.blur();
+          }
           setView('deck');
           setIndex(problems.findIndex((p) => p.slug === slug));
           closeMobileDrawer();
@@ -584,6 +666,13 @@ export default function App() {
         }}
         onConnect={handleConnect}
         onViewChange={(v) => {
+          lastScrollZoneRef.current = 'main';
+          if (
+            document.activeElement instanceof HTMLElement &&
+            document.activeElement.closest('.sidebar')
+          ) {
+            document.activeElement.blur();
+          }
           setView(v);
           closeMobileDrawer();
         }}

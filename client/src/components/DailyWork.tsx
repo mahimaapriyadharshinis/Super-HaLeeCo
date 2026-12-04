@@ -583,7 +583,7 @@ export default function DailyWork({
             </button>
           </div>
           <p className="daily-summary-hint">
-            Or come back tomorrow for a fresh 7 — nothing repeats within 10 days.
+            Or come back tomorrow for a fresh 7 — nothing repeats until a full cycle is done.
           </p>
         </div>
       )}
