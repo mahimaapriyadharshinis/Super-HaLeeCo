@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 interface Props {
   burstKey: number;
   intensity?: 'normal' | 'big';
+  variant?: 'celebrate' | 'ohno';
   badgeText?: string;
 }
 
@@ -28,16 +29,66 @@ interface Sparkle {
   maxRadius: number;
 }
 
-const PALETTE = ['#1f6b38', '#2dc35c', '#39ff6a', '#8dffb8', '#e6fff0'];
+interface OhNoSprite {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  px: number;
+  startFrame: number;
+  life: number;
+  phase: number;
+  withBang: boolean;
+}
+
+const GREEN_PALETTE = ['#1f6b38', '#2dc35c', '#39ff6a', '#8dffb8', '#e6fff0'];
+const RED_PALETTE = ['#6e121e', '#af2234', '#ff4d5e', '#ff9eaa', '#ffe4e8'];
 const PIXEL = 4;
+
+const GLYPHS: Record<string, string[]> = {
+  O: ['111', '101', '101', '101', '111'],
+  H: ['101', '101', '111', '101', '101'],
+  N: ['101', '111', '111', '111', '101'],
+  '!': ['1', '1', '1', '0', '1'],
+};
 
 function snap(v: number) {
   return Math.round(v / PIXEL) * PIXEL;
 }
 
+function drawPixelOhNo(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  px: number,
+  color: string,
+  withBang: boolean
+) {
+  const word = withBang ? ['O', 'H', ' ', 'N', 'O', '!'] : ['O', 'H', ' ', 'N', 'O'];
+  let cx = snap(x);
+  const cy = snap(y);
+  ctx.fillStyle = color;
+  for (const ch of word) {
+    if (ch === ' ') {
+      cx += px * 2;
+      continue;
+    }
+    const rows = GLYPHS[ch];
+    for (let r = 0; r < rows.length; r++) {
+      for (let c = 0; c < rows[r].length; c++) {
+        if (rows[r][c] === '1') {
+          ctx.fillRect(cx + c * px, cy + r * px, px, px);
+        }
+      }
+    }
+    cx += (rows[0].length + 1) * px;
+  }
+}
+
 export default function PixelGlitterBurst({
   burstKey,
   intensity = 'normal',
+  variant = 'celebrate',
   badgeText,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -67,10 +118,12 @@ export default function PixelGlitterBurst({
     canvas.width = width;
     canvas.height = height;
 
+    const palette = variant === 'ohno' ? RED_PALETTE : GREEN_PALETTE;
+    const glowRgb = variant === 'ohno' ? '255, 77, 94' : '57, 255, 106';
     const big = intensity === 'big';
     const particleCount = big ? 280 : 185;
     const sparkleCount = big ? 110 : 72;
-    const totalFrames = big ? 68 : 50;
+    const totalFrames = big ? 68 : 52;
 
     const particles: Particle[] = Array.from({ length: particleCount }, (_, i) => {
       const mode = i % 4;
@@ -82,19 +135,16 @@ export default function PixelGlitterBurst({
       let drag = 0.985;
 
       if (mode === 0) {
-        // Left-side fountain shooting inward/upward
         cx = width * 0.08 + Math.random() * (width * 0.14);
         cy = height * 0.72 + (Math.random() - 0.5) * 140;
         vx = 3.5 + Math.random() * 8.5;
         vy = -(5 + Math.random() * 9.5);
       } else if (mode === 1) {
-        // Right-side fountain shooting inward/upward
         cx = width * 0.92 - Math.random() * (width * 0.14);
         cy = height * 0.72 + (Math.random() - 0.5) * 140;
         vx = -(3.5 + Math.random() * 8.5);
         vy = -(5 + Math.random() * 9.5);
       } else if (mode === 2) {
-        // Falling shimmering glitter rain across the entire width
         cx = Math.random() * width;
         cy = -10 + Math.random() * (height * 0.35);
         vx = (Math.random() - 0.5) * 2.4;
@@ -102,7 +152,6 @@ export default function PixelGlitterBurst({
         gravity = 0.05;
         drag = 0.995;
       } else {
-        // Center radial explosion
         cx = width * 0.5 + (Math.random() - 0.5) * (width * 0.45);
         cy = height * 0.48 + (Math.random() - 0.5) * (height * 0.3);
         const angle = Math.random() * Math.PI * 2;
@@ -134,6 +183,21 @@ export default function PixelGlitterBurst({
       maxRadius: Math.random() < 0.45 ? 3 : 2,
     }));
 
+    const ohNos: OhNoSprite[] =
+      variant === 'ohno'
+        ? Array.from({ length: 34 }, (_, i) => ({
+            x: 16 + Math.random() * Math.max(80, width - 96),
+            y: 20 + Math.random() * Math.max(80, height - 48),
+            vx: (Math.random() - 0.5) * 2.6,
+            vy: i % 2 === 0 ? -(0.8 + Math.random() * 2.1) : 0.8 + Math.random() * 2.1,
+            px: i % 3 === 0 ? 3 : 2,
+            startFrame: Math.floor(Math.random() * 16),
+            life: 16 + Math.floor(Math.random() * 14),
+            phase: Math.random() * Math.PI * 2,
+            withBang: i % 4 === 0,
+          }))
+        : [];
+
     let frame = 0;
     let rafId = 0;
     let lastTick = performance.now();
@@ -159,8 +223,8 @@ export default function PixelGlitterBurst({
           height * 0.5,
           width * 0.65
         );
-        grad.addColorStop(0, `rgba(57, 255, 106, ${((big ? 0.3 : 0.22) * pulse).toFixed(3)})`);
-        grad.addColorStop(1, 'rgba(57, 255, 106, 0)');
+        grad.addColorStop(0, `rgba(${glowRgb}, ${((big ? 0.3 : 0.22) * pulse).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${glowRgb}, 0)`);
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, width, height);
       }
@@ -173,12 +237,12 @@ export default function PixelGlitterBurst({
         const rad = norm > 0.72 ? s.maxRadius : norm > 0.35 ? 1 : 0;
         const sx = snap(s.x);
         const sy = snap(s.y);
-        ctx.fillStyle = norm > 0.65 ? PALETTE[3] : PALETTE[2];
+        ctx.fillStyle = norm > 0.65 ? palette[3] : palette[2];
         if (rad > 0) {
           ctx.fillRect(sx - rad * PIXEL, sy, (rad * 2 + 1) * PIXEL, PIXEL);
           ctx.fillRect(sx, sy - rad * PIXEL, PIXEL, (rad * 2 + 1) * PIXEL);
         }
-        ctx.fillStyle = PALETTE[4];
+        ctx.fillStyle = palette[4];
         ctx.fillRect(sx, sy, PIXEL, PIXEL);
       }
 
@@ -197,20 +261,38 @@ export default function PixelGlitterBurst({
 
         let idx = p.colorIdx + (twinkle > 0.3 ? 1 : twinkle < -0.45 ? -1 : 0);
         if (fade < 0.3) idx -= 2;
-        idx = Math.max(0, Math.min(PALETTE.length - 1, idx));
+        idx = Math.max(0, Math.min(palette.length - 1, idx));
 
         const px = snap(p.x);
         const py = snap(p.y);
-        ctx.fillStyle = PALETTE[idx];
+        ctx.fillStyle = palette[idx];
 
         if (p.star && twinkle > 0.1) {
           ctx.fillRect(px - PIXEL, py, PIXEL * 3, PIXEL);
           ctx.fillRect(px, py - PIXEL, PIXEL, PIXEL * 3);
-          ctx.fillStyle = PALETTE[4];
+          ctx.fillStyle = palette[4];
           ctx.fillRect(px, py, PIXEL, PIXEL);
         } else {
           ctx.fillRect(px, py, p.size, p.size);
         }
+      }
+
+      for (const sprite of ohNos) {
+        const age = frame - sprite.startFrame;
+        if (age < 0 || age >= sprite.life) continue;
+        const twinkle = Math.sin(frame * 1.3 + sprite.phase);
+        const fade = 1 - age / sprite.life;
+        if (fade < 0.25 && twinkle < 0) continue;
+        let col = twinkle > 0.65 ? palette[4] : twinkle > 0 ? palette[3] : palette[2];
+        if (fade < 0.3) col = palette[1];
+        drawPixelOhNo(
+          ctx,
+          sprite.x + sprite.vx * age,
+          sprite.y + sprite.vy * age,
+          sprite.px,
+          col,
+          sprite.withBang
+        );
       }
 
       frame += 1;
@@ -223,13 +305,17 @@ export default function PixelGlitterBurst({
 
     rafId = requestAnimationFrame(drawFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [burstKey, intensity]);
+  }, [burstKey, intensity, variant]);
 
   return (
     <>
       <canvas ref={canvasRef} className="pixel-glitter-canvas" aria-hidden="true" />
       {burstKey > 0 && badgeText && (
-        <span key={burstKey} className="pixel-glitter-badge" aria-hidden="true">
+        <span
+          key={burstKey}
+          className={`pixel-glitter-badge ${variant === 'ohno' ? 'is-ohno' : ''}`}
+          aria-hidden="true"
+        >
           {badgeText}
         </span>
       )}

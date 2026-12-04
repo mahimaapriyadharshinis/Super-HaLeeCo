@@ -5,6 +5,7 @@
 // HackerRank clients fetch their own data live rather than bundling it.
 const REPO_CONTENTS_API =
   'https://api.github.com/repos/krishnadey30/LeetCode-Questions-CompanyWise/contents/';
+const REPO_HTML_URL = 'https://github.com/krishnadey30/LeetCode-Questions-CompanyWise';
 const RAW_BASE = 'https://raw.githubusercontent.com/krishnadey30/LeetCode-Questions-CompanyWise/master/';
 
 function companyNameFromFile(filename) {
@@ -46,12 +47,54 @@ let fileListCache = null;
 let fileListCacheAt = 0;
 const FILE_LIST_TTL_MS = 60 * 60 * 1000;
 
-async function fetchCompanyFileList() {
-  if (fileListCache && Date.now() - fileListCacheAt < FILE_LIST_TTL_MS) return fileListCache;
-  const res = await fetch(REPO_CONTENTS_API, { headers: githubHeaders() });
-  if (!res.ok) throw new Error(`Could not list company data files (GitHub API ${res.status}).`);
-  const files = await res.json();
-  fileListCache = files.filter((f) => f.name.endsWith('_alltime.csv')).map((f) => f.name);
+async function fetchFileListFromHtml(fetchImpl = fetch) {
+  const res = await fetchImpl(REPO_HTML_URL, {
+    headers: { 'User-Agent': 'haleeco-app', Accept: 'text/html' },
+  });
+  if (!res.ok) throw new Error(`Could not list company data files (GitHub ${res.status}).`);
+  const html = await res.text();
+  const names = Array.from(
+    new Set(Array.from(html.matchAll(/([a-z0-9-]+_alltime\.csv)/gi), (m) => m[1].toLowerCase()))
+  ).sort();
+  if (names.length === 0) {
+    throw new Error('Could not parse company data file list from GitHub.');
+  }
+  return names;
+}
+
+export async function fetchCompanyFileList({ fetchImpl = fetch, bypassCache = false } = {}) {
+  if (!bypassCache && fileListCache && Date.now() - fileListCacheAt < FILE_LIST_TTL_MS) {
+    return fileListCache;
+  }
+
+  // Prefer the API only when an explicit token is configured; unauthenticated
+  // api.github.com calls share a 60/hr IP cap that is quickly exhausted on
+  // hosted platforms like Render, whereas github.com HTML is not subject to it.
+  let names = null;
+  if (process.env.GITHUB_TOKEN) {
+    const res = await fetchImpl(REPO_CONTENTS_API, { headers: githubHeaders() });
+    if (res.ok) {
+      const files = await res.json();
+      names = files.filter((f) => f.name.endsWith('_alltime.csv')).map((f) => f.name);
+    }
+  }
+
+  if (!names) {
+    try {
+      names = await fetchFileListFromHtml(fetchImpl);
+    } catch (htmlErr) {
+      const res = await fetchImpl(REPO_CONTENTS_API, { headers: githubHeaders() });
+      if (!res.ok) {
+        throw new Error(
+          `Could not list company data files (GitHub API ${res.status}; fallback failed: ${htmlErr.message}).`
+        );
+      }
+      const files = await res.json();
+      names = files.filter((f) => f.name.endsWith('_alltime.csv')).map((f) => f.name);
+    }
+  }
+
+  fileListCache = names;
   fileListCacheAt = Date.now();
   return fileListCache;
 }

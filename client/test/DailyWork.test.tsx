@@ -205,4 +205,33 @@ describe('DailyWork', () => {
     fireEvent.click(screen.getByText('Finish quiz →'));
     expect(await screen.findByText("Today's work is complete.")).toBeInTheDocument();
   });
+
+  it('shows the red OH NO! badge when a wrong quiz answer is chosen', async () => {
+    const quiz: api.QuizItem[] = [
+      {
+        slug: 'a',
+        title: 'Problem A',
+        question: 'What complexity?',
+        options: ['O(1)', 'O(n)', 'O(n log n)', 'O(n^2)'],
+        correctIndex: 1,
+        explanation: 'Single pass.',
+      },
+    ];
+    vi.mocked(api.fetchDailySet).mockResolvedValue(
+      buildSet({ slugs: ['a'], completedSlugs: ['a'], cards: [buildProblem('a', 'Problem A')], quiz })
+    );
+    vi.mocked(api.answerDailyQuiz).mockResolvedValue(
+      buildSet({
+        slugs: ['a'],
+        completedSlugs: ['a'],
+        cards: [buildProblem('a', 'Problem A')],
+        quiz,
+        quizResults: { a: false },
+      })
+    );
+
+    render(<DailyWork />);
+    fireEvent.click(await screen.findByText('O(1)'));
+    expect(await screen.findByText('OH NO!')).toBeInTheDocument();
+  });
 });

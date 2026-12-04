@@ -290,8 +290,9 @@ export default function DailyWork({
   const [burst, setBurst] = useState<{
     key: number;
     intensity: 'normal' | 'big';
+    variant: 'celebrate' | 'ohno';
     badge: string;
-  }>({ key: 0, intensity: 'normal', badge: '' });
+  }>({ key: 0, intensity: 'normal', variant: 'celebrate', badge: '' });
 
   const quiz = dailySet?.quiz ?? [];
   const quizCoveredSlugs = new Set(quiz.map((q) => q.slug));
@@ -369,6 +370,7 @@ export default function DailyWork({
       setBurst((prev) => ({
         key: prev.key + 1,
         intensity: allCardsFinished ? 'big' : 'normal',
+        variant: 'celebrate',
         badge: '+1 PT!',
       }));
     } catch (err) {
@@ -404,13 +406,12 @@ export default function DailyWork({
       );
       setQuizFinishedView(false);
       onActivityChange?.();
-      if (correct) {
-        setBurst((prev) => ({
-          key: prev.key + 1,
-          intensity: 'normal',
-          badge: '+2 PTS!',
-        }));
-      }
+      setBurst((prev) => ({
+        key: prev.key + 1,
+        intensity: 'normal',
+        variant: correct ? 'celebrate' : 'ohno',
+        badge: correct ? '+2 PTS!' : 'OH NO!',
+      }));
     } catch (err) {
       setSelectedChoices((prev) => {
         const copy = { ...prev };
@@ -484,6 +485,7 @@ export default function DailyWork({
       <PixelGlitterBurst
         burstKey={burst.key}
         intensity={burst.intensity}
+        variant={burst.variant}
         badgeText={burst.badge}
       />
       <div className="daily-work">

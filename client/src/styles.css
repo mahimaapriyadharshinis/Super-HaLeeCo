@@ -522,6 +522,11 @@ select:focus {
   animation: pixel-glitter-float 1.1s steps(12, end) forwards;
 }
 
+.pixel-glitter-badge.is-ohno {
+  color: var(--hard);
+  text-shadow: 0 0 10px rgba(255, 77, 94, 0.85);
+}
+
 @keyframes pixel-glitter-float {
   0% {
     opacity: 0;
