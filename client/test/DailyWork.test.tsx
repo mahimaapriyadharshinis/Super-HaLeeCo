@@ -145,4 +145,64 @@ describe('DailyWork', () => {
     ]);
     expect(await screen.findByText('What complexity?')).toBeInTheDocument();
   });
+
+  it('lets the user navigate quiz questions with Prev and Next without auto-advancing', async () => {
+    const quiz: api.QuizItem[] = [
+      {
+        slug: 'a',
+        title: 'Problem A',
+        question: 'What complexity?',
+        options: ['O(1)', 'O(n)', 'O(n log n)', 'O(n^2)'],
+        correctIndex: 1,
+        explanation: 'Single pass.',
+      },
+      {
+        slug: 'b',
+        title: 'Problem B',
+        question: 'Which structure?',
+        options: ['Stack', 'Queue', 'Heap', 'Trie'],
+        correctIndex: 0,
+        explanation: 'LIFO order.',
+      },
+    ];
+
+    vi.mocked(api.fetchDailySet).mockResolvedValue(
+      buildSet({ completedSlugs: ['a', 'b'], quiz })
+    );
+    vi.mocked(api.answerDailyQuiz)
+      .mockResolvedValueOnce(
+        buildSet({ completedSlugs: ['a', 'b'], quiz, quizResults: { a: true } })
+      )
+      .mockResolvedValueOnce(
+        buildSet({ completedSlugs: ['a', 'b'], quiz, quizResults: { a: true, b: true } })
+      );
+
+    render(<DailyWork />);
+
+    expect(await screen.findByText('What complexity?')).toBeInTheDocument();
+    expect(screen.getByText('← Prev')).toBeDisabled();
+
+    // Answering question 1 stays on question 1 instead of moving automatically
+    fireEvent.click(screen.getByText('O(n)'));
+    expect(await screen.findByText('Single pass.')).toBeInTheDocument();
+    expect(screen.getByText('What complexity?')).toBeInTheDocument();
+
+    // Navigate forward with Next →
+    fireEvent.click(screen.getByText('Next →'));
+    expect(await screen.findByText('Which structure?')).toBeInTheDocument();
+
+    // Navigate back with ← Prev and confirm answered explanation persists
+    fireEvent.click(screen.getByText('← Prev'));
+    expect(await screen.findByText('What complexity?')).toBeInTheDocument();
+    expect(screen.getByText('Single pass.')).toBeInTheDocument();
+
+    // Go back to question 2, answer it, and stay until Finish quiz → is clicked
+    fireEvent.click(screen.getByText('Next →'));
+    fireEvent.click(screen.getByText('Stack'));
+    expect(await screen.findByText('LIFO order.')).toBeInTheDocument();
+    expect(screen.getByText('Which structure?')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Finish quiz →'));
+    expect(await screen.findByText("Today's work is complete.")).toBeInTheDocument();
+  });
 });

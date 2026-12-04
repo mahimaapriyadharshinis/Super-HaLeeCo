@@ -871,6 +871,35 @@ select:focus {
   color: var(--text-dim);
 }
 
+.quiz-status-tag.is-correct {
+  color: var(--easy);
+}
+
+.quiz-status-tag.is-incorrect {
+  color: var(--hard);
+}
+
+.quiz-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--neon-dim);
+}
+
+.quiz-nav-pos {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.quiz-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
 .quiz-question {
   font-size: 15px;
   line-height: 1.6;
