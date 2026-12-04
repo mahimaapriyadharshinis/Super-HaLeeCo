@@ -238,6 +238,7 @@ export default function App() {
   }, [problems, index]);
 
   useEffect(() => {
+    window.scrollTo({ top: 0 });
     document.querySelector<HTMLElement>('.main')?.scrollTo({ top: 0 });
   }, [view, current?.slug]);
 
@@ -298,8 +299,9 @@ export default function App() {
         );
       }
       const mainEl = document.querySelector<HTMLElement>('.main');
+      const docEl = (document.scrollingElement as HTMLElement | null) || document.documentElement;
       if (view === 'analysis') {
-        return firstScrollable([document.querySelector<HTMLElement>('.analysis-view'), mainEl], dir);
+        return firstScrollable([document.querySelector<HTMLElement>('.analysis-view'), mainEl, docEl], dir);
       }
       const flippedCard = document.querySelector<HTMLElement>(
         '.main .flashcard.is-flipped .flashcard-back'
@@ -311,6 +313,7 @@ export default function App() {
             flippedCard,
             view === 'daily' ? document.querySelector<HTMLElement>('.daily-work') : null,
             mainEl,
+            docEl,
           ],
           dir
         );
@@ -324,14 +327,15 @@ export default function App() {
             frontCard,
             view === 'daily' ? document.querySelector<HTMLElement>('.daily-work') : null,
             mainEl,
+            docEl,
           ],
           dir
         );
       }
       if (view === 'daily') {
-        return firstScrollable([document.querySelector<HTMLElement>('.daily-work'), mainEl], dir);
+        return firstScrollable([document.querySelector<HTMLElement>('.daily-work'), mainEl, docEl], dir);
       }
-      return firstScrollable([mainEl], dir);
+      return firstScrollable([mainEl, docEl], dir);
     }
 
     function onPointerOrWheel(e: Event) {

@@ -777,18 +777,31 @@ select:focus {
   box-shadow: 0 0 6px rgba(57, 255, 106, 0.4);
 }
 
+.card-header,
+.tag-row,
+.company-row,
+.problem-content,
+.back-actions,
+.flip-hint {
+  flex-shrink: 0;
+}
+
 .problem-content {
   margin-top: 16px;
   line-height: 1.6;
   font-size: 14px;
   color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .problem-content pre {
   background: var(--panel-2);
   border: 1px solid var(--neon-dim);
   padding: 10px 12px;
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: visible;
 }
 
 .problem-content code {
@@ -803,8 +816,15 @@ select:focus {
   padding: 0;
 }
 
+.problem-content table {
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
 .problem-content img {
   max-width: 100%;
+  height: auto !important;
 }
 
 .code-block {
@@ -813,7 +833,6 @@ select:focus {
   border: 1px solid var(--neon-dim);
   padding: 16px;
   overflow: auto;
-  overscroll-behavior: contain;
   flex: 1;
   min-height: 0;
   font-size: 13px;
@@ -1532,9 +1551,18 @@ select:focus {
 }
 
 @media (max-width: 768px) {
+  html,
+  body,
+  #root {
+    height: auto;
+    min-height: 100dvh;
+  }
+
   .app,
   .landing {
-    height: 100dvh;
+    height: auto;
+    min-height: 100dvh;
+    overflow-x: clip;
   }
 
   .sidebar-toggle {
@@ -1591,10 +1619,13 @@ select:focus {
     gap: 8px;
     width: 100%;
     margin-bottom: 10px;
-    padding-top: env(safe-area-inset-top);
+    padding: max(10px, env(safe-area-inset-top)) 0 8px;
+    border-bottom: 1px dashed rgba(57, 255, 106, 0.25);
+    background: var(--bg);
     flex-shrink: 0;
-    position: relative;
-    z-index: 2;
+    position: sticky;
+    top: 0;
+    z-index: 10;
   }
 
   .mobile-topbar-title {
@@ -1626,10 +1657,9 @@ select:focus {
   }
 
   .main {
-    padding: 10px 12px max(20px, env(safe-area-inset-bottom));
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
+    padding: 0 12px max(24px, env(safe-area-inset-bottom));
+    overflow: visible;
+    height: auto;
     touch-action: pan-y;
   }
 
@@ -1707,22 +1737,21 @@ select:focus {
 
   .problem-content {
     font-size: 13px;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+    overflow: visible;
   }
 
   .problem-content img {
-    height: auto;
+    height: auto !important;
   }
 
   .code-block {
     flex: none;
-    overflow-x: auto;
-    overflow-y: visible;
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
     padding: 12px;
     font-size: 12px;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-x pan-y;
+    touch-action: auto;
   }
 
   .add-panel,
