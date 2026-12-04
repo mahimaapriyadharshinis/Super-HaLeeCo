@@ -35,6 +35,7 @@ export interface StoreSnapshot {
   activity: Record<string, { count: number; points: number }>;
   cardReviews: Record<string, CardSrs>;
   dailySets: Record<string, StoredDailySet>;
+  cycleSeenSlugs?: string[];
 }
 
 const DB_NAME = 'haleeco-browser-store';
@@ -268,14 +269,24 @@ function interleaveByTopic<T extends { topic: string }>(items: T[]): T[] {
   return result;
 }
 
-function alternate<T>(a: T[], b: T[]): T[] {
-  const result: T[] = [];
-  const max = Math.max(a.length, b.length);
-  for (let i = 0; i < max; i++) {
-    if (i < a.length) result.push(a[i]);
-    if (i < b.length) result.push(b[i]);
-  }
-  return result;
+function orderCycleCandidates<T extends { slug: string; topic: string; dueDate: string | null }>(
+  candidates: T[],
+  today: string,
+  lastDaySet: Set<string>
+): T[] {
+  const notYesterday = candidates.filter((p) => !lastDaySet.has(p.slug));
+  const fromYesterday = candidates.filter((p) => lastDaySet.has(p.slug));
+
+  const fresh = notYesterday.filter((p) => p.dueDate === null);
+  const due = notYesterday.filter((p) => p.dueDate !== null && p.dueDate <= today);
+  const later = notYesterday.filter((p) => p.dueDate !== null && p.dueDate > today);
+
+  return [
+    ...interleaveByTopic(shuffle(fresh)),
+    ...interleaveByTopic(shuffle(due)),
+    ...interleaveByTopic(shuffle(later)),
+    ...interleaveByTopic(shuffle(fromYesterday)),
+  ];
 }
 
 export async function ensureSeeded(fetchDemoDeck: () => Promise<StoredProblem[]>): Promise<void> {
@@ -369,6 +380,9 @@ export async function deleteLocalProblem(slug: string): Promise<void> {
     set.completedSlugs = set.completedSlugs.filter((s) => s !== slug);
     if (set.quiz) set.quiz = set.quiz.filter((q) => q.slug !== slug);
     delete set.quizResults[slug];
+  }
+  if (Array.isArray(snap.cycleSeenSlugs)) {
+    snap.cycleSeenSlugs = snap.cycleSeenSlugs.filter((s) => s !== slug);
   }
   await writeSnapshot(snap);
 }
@@ -580,28 +594,78 @@ export async function getLocalAnalysis(): Promise<TopicAnalysis> {
   return { totalSolved: solved.length, importantTopics, allTags };
 }
 
+function getInitialLocalCycleSeen(snap: StoreSnapshot, today: string): string[] {
+  if (Array.isArray(snap.cycleSeenSlugs)) return snap.cycleSeenSlugs;
+  const seen = new Set<string>(Object.keys(snap.cardReviews));
+  for (const set of Object.values(snap.dailySets)) {
+    if (set.date < today) {
+      for (const s of set.slugs) seen.add(s);
+    }
+  }
+  return [...seen];
+}
+
+function getPreviousLocalDailySlugs(snap: StoreSnapshot, today: string): Set<string> {
+  let prevDate = '';
+  let prevSlugs: string[] = [];
+  for (const set of Object.values(snap.dailySets)) {
+    if (set.date < today && set.date > prevDate) {
+      prevDate = set.date;
+      prevSlugs = set.slugs;
+    }
+  }
+  return new Set(prevSlugs);
+}
+
 function pickLocalDailySlugs(snap: StoreSnapshot, excludeSlugs: string[] = [], count = DAILY_SIZE) {
   const all = Object.values(snap.problems);
   const own = all.filter((p) => p.source === 'own');
-  const pool = (own.length > 0 ? own : all).filter((p) => !excludeSlugs.includes(p.slug));
+  const pool = own.length > 0 ? own : all;
   const today = formatLocalDate();
 
-  const withMeta = pool.map((p) => ({
+  const allMeta = pool.map((p) => ({
     slug: p.slug,
     topic: p.tags[0] || 'Untagged',
     dueDate: snap.cardReviews[p.slug]?.dueDate ?? null,
   }));
 
-  const brandNew = withMeta.filter((p) => p.dueDate === null);
-  const dueAgain = withMeta.filter((p) => p.dueDate !== null && p.dueDate <= today);
-  const notYetDue = withMeta.filter((p) => p.dueDate !== null && p.dueDate > today);
+  const validSlugs = new Set(allMeta.map((p) => p.slug));
+  let cycleSet = new Set(
+    getInitialLocalCycleSeen(snap, today).filter((s) => validSlugs.has(s))
+  );
+  if (cycleSet.size >= validSlugs.size) {
+    cycleSet = new Set();
+  }
 
-  const orderedNew = interleaveByTopic(shuffle(brandNew));
-  const orderedOld = interleaveByTopic(shuffle(dueAgain));
-  const primary = alternate(orderedNew, orderedOld);
-  const fallback = interleaveByTopic(shuffle(notYetDue));
+  const excludeSet = new Set(excludeSlugs);
+  const lastDaySet = getPreviousLocalDailySlugs(snap, today);
 
-  return [...primary, ...fallback].slice(0, count).map((c) => c.slug);
+  const available = allMeta.filter((p) => !excludeSet.has(p.slug));
+  const unseen = available.filter((p) => !cycleSet.has(p.slug));
+  const picked = orderCycleCandidates(unseen, today, lastDaySet).slice(0, count);
+  for (const item of picked) {
+    cycleSet.add(item.slug);
+  }
+
+  if (picked.length < count) {
+    const pickedToday = new Set([...excludeSlugs, ...picked.map((p) => p.slug)]);
+    const remainingPool = allMeta.filter((p) => !pickedToday.has(p.slug));
+    if (remainingPool.length > 0) {
+      cycleSet = new Set();
+      const recentBlock = new Set([...lastDaySet, ...picked.map((p) => p.slug)]);
+      const extra = orderCycleCandidates(remainingPool, today, recentBlock).slice(
+        0,
+        count - picked.length
+      );
+      for (const item of extra) {
+        cycleSet.add(item.slug);
+      }
+      picked.push(...extra);
+    }
+  }
+
+  snap.cycleSeenSlugs = [...cycleSet];
+  return picked.map((c) => c.slug);
 }
 
 function hydrateDailySet(snap: StoreSnapshot, set: StoredDailySet): DailySet {
@@ -740,6 +804,7 @@ export async function exportLocalBackup() {
       ...srs,
     })),
     dailySets: Object.values(snap.dailySets),
+    cycleSeenSlugs: snap.cycleSeenSlugs,
   };
 }
 
@@ -748,6 +813,7 @@ export async function importLocalBackup(backup: {
   activity?: { date: string; count: number; points: number }[];
   cardReviews?: (CardSrs & { slug: string })[];
   dailySets?: StoredDailySet[];
+  cycleSeenSlugs?: string[];
 }): Promise<void> {
   if (!backup || !Array.isArray(backup.problems)) {
     throw new Error('Invalid backup file.');
@@ -786,6 +852,9 @@ export async function importLocalBackup(backup: {
       quiz: d.quiz ?? null,
       quizResults: d.quizResults || {},
     };
+  }
+  if (Array.isArray(backup.cycleSeenSlugs)) {
+    snap.cycleSeenSlugs = [...backup.cycleSeenSlugs];
   }
   snap.seeded = true;
   await writeSnapshot(snap);

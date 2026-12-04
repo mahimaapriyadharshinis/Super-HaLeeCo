@@ -114,7 +114,7 @@ export default function FlashCard({
   return (
     <div className={`flashcard ${flipped ? 'is-flipped' : ''}`} onClick={onFlip}>
       <div className="flashcard-inner">
-        <div className="flashcard-face flashcard-front">
+        <div className="flashcard-face flashcard-front" tabIndex={0}>
           <div className="card-header">
             <span className={`difficulty-badge difficulty-${problem.difficulty?.toLowerCase()}`}>
               {problem.difficulty}
@@ -171,7 +171,7 @@ export default function FlashCard({
           <div className="flip-hint">Click card or press space to reveal the code →</div>
         </div>
 
-        <div className="flashcard-face flashcard-back">
+        <div className="flashcard-face flashcard-back" tabIndex={0}>
           <div className="card-header">
             <h2>
               {problem.questionId ? `${problem.questionId}. ` : ''}

@@ -121,8 +121,9 @@ export default function PixelGlitterBurst({
     const palette = variant === 'ohno' ? RED_PALETTE : GREEN_PALETTE;
     const glowRgb = variant === 'ohno' ? '255, 77, 94' : '57, 255, 106';
     const big = intensity === 'big';
-    const particleCount = big ? 280 : 185;
-    const sparkleCount = big ? 110 : 72;
+    const isOhNo = variant === 'ohno';
+    const particleCount = isOhNo ? 0 : big ? 280 : 185;
+    const sparkleCount = isOhNo ? 0 : big ? 110 : 72;
     const totalFrames = big ? 68 : 52;
 
     const particles: Particle[] = Array.from({ length: particleCount }, (_, i) => {
@@ -184,7 +185,7 @@ export default function PixelGlitterBurst({
     }));
 
     const ohNos: OhNoSprite[] =
-      variant === 'ohno'
+      isOhNo
         ? Array.from({ length: 34 }, (_, i) => ({
             x: 16 + Math.random() * Math.max(80, width - 96),
             y: 20 + Math.random() * Math.max(80, height - 48),
@@ -194,7 +195,7 @@ export default function PixelGlitterBurst({
             startFrame: Math.floor(Math.random() * 16),
             life: 16 + Math.floor(Math.random() * 14),
             phase: Math.random() * Math.PI * 2,
-            withBang: i % 4 === 0,
+            withBang: true,
           }))
         : [];
 

@@ -37,7 +37,7 @@ export default function AnalysisView() {
   const unsolvedCount = data.importantTopics.filter((t) => t.count === 0).length;
 
   return (
-    <div className="analysis-view pixel-panel">
+    <div className="analysis-view pixel-panel" tabIndex={0}>
       <div className="analysis-header">
         <h2>TOPIC ANALYSIS</h2>
         <span className="analysis-summary">

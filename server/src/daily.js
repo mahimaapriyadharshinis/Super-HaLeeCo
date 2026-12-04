@@ -11,6 +11,9 @@ import {
   addPoints,
   todayStr,
   getProblem,
+  getCycleSeenSlugs,
+  setCycleSeenSlugs,
+  getPreviousDailySlugs,
 } from './db.js';
 import { generateQuizQuestion } from './aiGenerate.js';
 import { applySm2 } from './srs.js';
@@ -52,47 +55,75 @@ function interleaveByTopic(items) {
   return result;
 }
 
-// Merges two already-ordered lists by alternating between them, so the
-// result isn't all of `a` followed by all of `b`.
-function alternate(a, b) {
-  const result = [];
-  const max = Math.max(a.length, b.length);
-  for (let i = 0; i < max; i++) {
-    if (i < a.length) result.push(a[i]);
-    if (i < b.length) result.push(b[i]);
-  }
-  return result;
+function orderCandidates(candidates, today, lastDaySet) {
+  const notYesterday = candidates.filter((p) => !lastDaySet.has(p.slug));
+  const fromYesterday = candidates.filter((p) => lastDaySet.has(p.slug));
+
+  const fresh = notYesterday.filter((p) => p.dueDate === null);
+  const due = notYesterday.filter((p) => p.dueDate !== null && p.dueDate <= today);
+  const later = notYesterday.filter((p) => p.dueDate !== null && p.dueDate > today);
+
+  return [
+    ...interleaveByTopic(shuffle(fresh)),
+    ...interleaveByTopic(shuffle(due)),
+    ...interleaveByTopic(shuffle(later)),
+    ...interleaveByTopic(shuffle(fromYesterday)),
+  ];
 }
 
-// Picks `count` of your real solved problems for review. Candidates are
-// split into "new" (never reviewed) and "old" (previously reviewed and due
-// again) pools, each shuffled and interleaved by topic, then alternated
-// together — so a daily set mixes topics and old/new questions instead of
-// clustering on whatever you solved most recently. Falls back to
-// not-yet-due cards if the deck doesn't have enough due today.
-// `excludeSlugs` keeps a same-day "give me more" batch from repeating a
-// card already handed out today.
+// Picks `count` of your real solved problems for review without repeating any
+// question until a full cycle of all solved problems has been completed.
+// Within each cycle, brand-new and SM-2 due cards are prioritized and
+// interleaved by topic; cards from the previous daily set are pushed to the
+// end so cycle boundaries don't repeat back-to-back across days.
+// `excludeSlugs` keeps a same-day "give me more" batch from repeating a card
+// already handed out today.
 function pickDailySlugs(excludeSlugs = [], count = DAILY_SIZE) {
-  const solved = listSolvedProblems().filter((p) => !excludeSlugs.includes(p.slug));
-  const srsMap = getCardSrsMap();
   const today = todayStr();
-
-  const withMeta = solved.map((p) => ({
+  const allSolved = listSolvedProblems();
+  const srsMap = getCardSrsMap();
+  const allMeta = allSolved.map((p) => ({
     slug: p.slug,
     topic: p.tags[0] || 'Untagged',
     dueDate: srsMap.get(p.slug)?.dueDate ?? null,
   }));
 
-  const brandNew = withMeta.filter((p) => p.dueDate === null);
-  const dueAgain = withMeta.filter((p) => p.dueDate !== null && p.dueDate <= today);
-  const notYetDue = withMeta.filter((p) => p.dueDate !== null && p.dueDate > today);
+  const validSlugs = new Set(allMeta.map((p) => p.slug));
+  let cycleSet = new Set(getCycleSeenSlugs(today).filter((s) => validSlugs.has(s)));
+  if (cycleSet.size >= validSlugs.size) {
+    cycleSet = new Set();
+  }
 
-  const orderedNew = interleaveByTopic(shuffle(brandNew));
-  const orderedOld = interleaveByTopic(shuffle(dueAgain));
-  const primary = alternate(orderedNew, orderedOld);
-  const fallback = interleaveByTopic(shuffle(notYetDue));
+  const excludeSet = new Set(excludeSlugs);
+  const lastDaySet = new Set(getPreviousDailySlugs(today));
 
-  return [...primary, ...fallback].slice(0, count).map((c) => c.slug);
+  const available = allMeta.filter((p) => !excludeSet.has(p.slug));
+  const unseen = available.filter((p) => !cycleSet.has(p.slug));
+  const picked = orderCandidates(unseen, today, lastDaySet).slice(0, count);
+  for (const item of picked) {
+    cycleSet.add(item.slug);
+  }
+
+  if (picked.length < count) {
+    const pickedToday = new Set([...excludeSlugs, ...picked.map((p) => p.slug)]);
+    const remainingPool = allMeta.filter((p) => !pickedToday.has(p.slug));
+    if (remainingPool.length > 0) {
+      // Every problem in the deck has been seen in the completed cycle; start a fresh cycle.
+      cycleSet = new Set();
+      const recentBlock = new Set([...lastDaySet, ...picked.map((p) => p.slug)]);
+      const extra = orderCandidates(remainingPool, today, recentBlock).slice(
+        0,
+        count - picked.length
+      );
+      for (const item of extra) {
+        cycleSet.add(item.slug);
+      }
+      picked.push(...extra);
+    }
+  }
+
+  setCycleSeenSlugs([...cycleSet]);
+  return picked.map((c) => c.slug);
 }
 
 function hydrate(set) {

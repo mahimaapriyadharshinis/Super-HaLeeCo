@@ -38,7 +38,7 @@ function seedSolved(slug, title) {
 }
 
 function resetAll() {
-  db.db.exec('DELETE FROM problems; DELETE FROM daily_sets; DELETE FROM card_reviews; DELETE FROM activity;');
+  db.db.exec('DELETE FROM problems; DELETE FROM daily_sets; DELETE FROM card_reviews; DELETE FROM activity; DELETE FROM app_meta;');
 }
 
 describe('getTodaysDailySet', () => {
@@ -243,6 +243,69 @@ describe('SM-2 rotation over multiple days', () => {
     vi.setSystemTime(new Date('2026-03-03T12:00:00Z'));
     set = daily.getTodaysDailySet();
     expect(set.slugs.length).toBe(7);
+
+    vi.useRealTimers();
+  });
+
+  it('never repeats any question until a full cycle of the entire deck is done, even after wrong quiz answers', async () => {
+    resetAll();
+    // 17 questions -> Cycle 1 needs 7 + 7 + 3 = 17 distinct questions before any repeat.
+    for (let i = 0; i < 17; i++) seedSolved(`cycle-${i}`, `Cycle ${i}`);
+
+    vi.useFakeTimers();
+
+    // Day 1: 7 cards, all answered WRONG in quiz (due immediately on Day 2 under SM-2)
+    vi.setSystemTime(new Date('2026-04-01T12:00:00Z'));
+    const day1 = daily.getTodaysDailySet();
+    expect(day1.slugs.length).toBe(7);
+    for (const slug of day1.slugs) daily.completeDailyCard(slug);
+    const quiz1 = await daily.getOrGenerateQuiz();
+    for (const q of quiz1) daily.answerQuizQuestion(q.slug, false);
+
+    // Day 2: 7 completely different cards (no repeats from Day 1 despite Day 1 being due)
+    vi.setSystemTime(new Date('2026-04-02T12:00:00Z'));
+    const day2 = daily.getTodaysDailySet();
+    expect(day2.slugs.length).toBe(7);
+    const seen = new Set(day1.slugs);
+    for (const slug of day2.slugs) {
+      expect(seen.has(slug)).toBe(false);
+      seen.add(slug);
+    }
+
+    // Day 3: first 3 cards MUST be the final 3 unseen problems to finish Cycle 1 (17/17),
+    // and only the remaining 4 slots start Cycle 2 (without repeating any of Day 3's own cards).
+    vi.setSystemTime(new Date('2026-04-03T12:00:00Z'));
+    const day3 = daily.getTodaysDailySet();
+    expect(day3.slugs.length).toBe(7);
+    const remainingForCycle1 = day3.slugs.slice(0, 3);
+    for (const slug of remainingForCycle1) {
+      expect(seen.has(slug)).toBe(false);
+      seen.add(slug);
+    }
+    expect(seen.size).toBe(17);
+
+    // Cycle 2 starts with the 4 overflow cards from Day 3, and Day 4 + Day 5 finish the
+    // remaining 13 cards of Cycle 2 with zero repeats within Cycle 2.
+    const cycle2Seen = new Set(day3.slugs.slice(3));
+    expect(cycle2Seen.size).toBe(4);
+
+    vi.setSystemTime(new Date('2026-04-04T12:00:00Z'));
+    const day4 = daily.getTodaysDailySet();
+    expect(day4.slugs.length).toBe(7);
+    for (const slug of day4.slugs) {
+      expect(cycle2Seen.has(slug)).toBe(false);
+      cycle2Seen.add(slug);
+    }
+    expect(cycle2Seen.size).toBe(11);
+
+    vi.setSystemTime(new Date('2026-04-05T12:00:00Z'));
+    const day5 = daily.getTodaysDailySet();
+    expect(day5.slugs.length).toBe(7);
+    for (const slug of day5.slugs.slice(0, 6)) {
+      expect(cycle2Seen.has(slug)).toBe(false);
+      cycle2Seen.add(slug);
+    }
+    expect(cycle2Seen.size).toBe(17);
 
     vi.useRealTimers();
   });

@@ -47,6 +47,7 @@ interface Props {
   onImportBackup: (file: File) => void;
   hasOwnAiKey: boolean;
   onOpenAiKey: () => void;
+  onCloseMobile?: () => void;
 }
 
 const DIFFICULTIES = ['', 'Easy', 'Medium', 'Hard'];
@@ -100,6 +101,7 @@ export default function Sidebar({
   onImportBackup,
   hasOwnAiKey,
   onOpenAiKey,
+  onCloseMobile,
 }: Props) {
   const connected = !!authStatus?.connected;
   const loggingIn = loginState?.status === 'waiting';
@@ -109,6 +111,16 @@ export default function Sidebar({
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
       <div className="sidebar-header">
         <h1 className="title-glow">HaLeeCo</h1>
+        {onCloseMobile && (
+          <button
+            type="button"
+            className="pixel-btn small ghost mobile-drawer-close"
+            onClick={onCloseMobile}
+            aria-label="Close menu"
+          >
+            ✕
+          </button>
+        )}
       </div>
 
       <div className="view-tabs">
@@ -296,7 +308,7 @@ export default function Sidebar({
 
       <div className="problem-count">{problems.length} problems</div>
 
-      <ul className="problem-list">
+      <ul className="problem-list" tabIndex={0}>
         {problems.map((p) => (
           <li
             key={p.slug}

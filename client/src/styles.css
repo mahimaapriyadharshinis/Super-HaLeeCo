@@ -610,6 +610,7 @@ select:focus {
   width: 100%;
   height: 100%;
   transition: transform 0.5s;
+  -webkit-transform-style: preserve-3d;
   transform-style: preserve-3d;
 }
 
@@ -620,6 +621,7 @@ select:focus {
 .flashcard-face {
   position: absolute;
   inset: 0;
+  -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
   background-color: var(--panel);
   border: 2px solid var(--neon-dim);
@@ -799,6 +801,12 @@ select:focus {
   gap: 8px;
 }
 
+.flashcard-face:focus,
+.analysis-view:focus,
+.problem-list:focus {
+  outline: none;
+}
+
 /* ---------- Today's Work ---------- */
 .daily-work {
   position: relative;
@@ -806,6 +814,7 @@ select:focus {
   width: min(880px, 90vw);
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1481,4 +1490,220 @@ select:focus {
   color: var(--medium);
   font-size: 11px;
   flex-shrink: 0;
+}
+
+/* ---------- Mobile / iPhone 16 Pro responsive (desktop untouched) ---------- */
+.mobile-topbar,
+.mobile-drawer-backdrop,
+.mobile-drawer-close {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .app,
+  .landing {
+    height: 100dvh;
+  }
+
+  .sidebar-toggle {
+    display: none;
+  }
+
+  .mobile-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    z-index: 35;
+  }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    width: min(320px, 86vw);
+    height: 100dvh;
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.75);
+    transition: transform 0.2s ease;
+  }
+
+  .sidebar.collapsed {
+    width: min(320px, 86vw);
+    padding: 12px 14px;
+    border-right: 2px solid var(--neon-dim);
+    transform: translateX(-105%);
+    pointer-events: none;
+  }
+
+  .sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mobile-drawer-close {
+    display: inline-flex;
+  }
+
+  .mobile-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    margin-bottom: 10px;
+    padding-top: env(safe-area-inset-top);
+    flex-shrink: 0;
+    position: relative;
+    z-index: 2;
+  }
+
+  .mobile-topbar-title {
+    font-family: var(--pixel-font);
+    font-size: 13px;
+    color: var(--neon);
+    text-shadow: 0 0 6px rgba(57, 255, 106, 0.5);
+  }
+
+  .mobile-topbar-tabs {
+    display: flex;
+    gap: 4px;
+  }
+
+  .mobile-topbar-tabs button {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 7px;
+    background: var(--panel-2);
+    border: 1px solid var(--neon-dim);
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+
+  .mobile-topbar-tabs button.active {
+    color: var(--neon);
+    border-color: var(--neon);
+    background: rgba(57, 255, 106, 0.1);
+  }
+
+  .main {
+    padding: 10px 12px max(14px, env(safe-area-inset-bottom));
+    overflow-x: hidden;
+  }
+
+  .deck-controls {
+    width: 100%;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+
+  .deck-controls button {
+    padding: 7px 10px;
+    font-size: 11px;
+  }
+
+  .flashcard,
+  .daily-work,
+  .analysis-view {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .flashcard-face {
+    padding: 14px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .card-header {
+    gap: 8px;
+  }
+
+  .card-header h2 {
+    font-size: 15px;
+  }
+
+  .problem-content {
+    font-size: 13px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .problem-content img {
+    height: auto;
+  }
+
+  .code-block {
+    padding: 12px;
+    font-size: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .daily-progress {
+    padding: 10px;
+  }
+
+  .daily-progress-header {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .quiz-box {
+    gap: 10px;
+  }
+
+  .quiz-nav {
+    gap: 8px;
+  }
+
+  .quiz-nav .pixel-btn {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
+  .add-panel {
+    width: calc(100vw - 20px);
+    max-height: 88dvh;
+    padding: 12px;
+  }
+
+  .add-panel-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .analysis-row {
+    grid-template-columns: 112px 1fr 28px;
+    gap: 8px;
+    font-size: 11px;
+  }
+
+  .bookmark-popover {
+    width: min(240px, calc(100vw - 44px));
+    max-width: calc(100vw - 44px);
+  }
+
+  .landing-title {
+    font-size: 32px;
+  }
+
+  .landing-portal {
+    width: min(360px, calc(100vw - 32px));
+  }
+
+  /* Prevent iOS Safari auto-zoom when focusing inputs/selects */
+  .search-input,
+  .tag-select,
+  .manual-connect-form input,
+  .manual-form input,
+  .manual-form textarea,
+  .manual-form select,
+  .search-row input,
+  .lang-input,
+  .code-textarea {
+    font-size: 16px;
+  }
 }

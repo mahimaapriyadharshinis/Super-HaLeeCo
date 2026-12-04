@@ -62,11 +62,20 @@ export default function App() {
   const [activity, setActivity] = useState<ActivityData | null>(null);
   const [showAddPanel, setShowAddPanel] = useState(false);
   const pendingSlugRef = useRef<string | null>(null);
+  const shuffleSeenRef = useRef<Set<string>>(new Set());
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [loginState, setLoginState] = useState<LoginState | null>(null);
   const [offline, setOffline] = useState(!navigator.onLine);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth <= 768
+  );
   const [view, setView] = useState<'deck' | 'analysis' | 'daily'>('deck');
+
+  function closeMobileDrawer() {
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setSidebarCollapsed(true);
+    }
+  }
 
   // Reviewing an already-synced/added deck needs zero internet access — only
   // Connect/Sync/Add Cards/AI talk to anything outside localhost. Surface
@@ -198,19 +207,105 @@ export default function App() {
 
   const shuffle = useCallback(() => {
     if (problems.length === 0) return;
-    setIndex(Math.floor(Math.random() * problems.length));
-  }, [problems.length]);
+    if (problems.length === 1) {
+      setIndex(0);
+      return;
+    }
+    const validSlugs = new Set(problems.map((p) => p.slug));
+    const seen = shuffleSeenRef.current;
+    for (const s of seen) {
+      if (!validSlugs.has(s)) seen.delete(s);
+    }
+    const currentSlug = problems[index]?.slug;
+    if (currentSlug) seen.add(currentSlug);
+
+    let candidates = problems
+      .map((p, i) => ({ slug: p.slug, i }))
+      .filter((item) => !seen.has(item.slug));
+
+    if (candidates.length === 0) {
+      seen.clear();
+      if (currentSlug) seen.add(currentSlug);
+      candidates = problems
+        .map((p, i) => ({ slug: p.slug, i }))
+        .filter((item) => item.slug !== currentSlug);
+    }
+
+    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+    seen.add(pick.slug);
+    setIndex(pick.i);
+  }, [problems, index]);
 
   useEffect(() => {
+    function resolveScrollTarget(target: EventTarget | null): HTMLElement | null {
+      if (showAddPanel) {
+        const results = document.querySelector<HTMLElement>('.add-panel .public-results');
+        if (results && results.scrollHeight > results.clientHeight) return results;
+        return document.querySelector<HTMLElement>('.add-panel');
+      }
+      if (target instanceof HTMLElement && target.closest('.sidebar')) {
+        const list = document.querySelector<HTMLElement>('.problem-list');
+        if (list && list.scrollHeight > list.clientHeight) return list;
+        return document.querySelector<HTMLElement>('.sidebar');
+      }
+      if (view === 'analysis') {
+        return document.querySelector<HTMLElement>('.analysis-view');
+      }
+      const flippedCard = document.querySelector<HTMLElement>(
+        '.main .flashcard.is-flipped .flashcard-back'
+      );
+      if (flippedCard) {
+        const codeBlock = flippedCard.querySelector<HTMLElement>('.code-block');
+        if (codeBlock && codeBlock.scrollHeight > codeBlock.clientHeight) {
+          return codeBlock;
+        }
+        return flippedCard;
+      }
+      const frontCard = document.querySelector<HTMLElement>(
+        '.main .flashcard:not(.is-flipped) .flashcard-front'
+      );
+      if (frontCard) return frontCard;
+      if (view === 'daily') {
+        return document.querySelector<HTMLElement>('.daily-work');
+      }
+      return null;
+    }
+
     function onKey(e: KeyboardEvent) {
-      if (view !== 'deck' || showAddPanel || showKeyModal) return;
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLSelectElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLButtonElement
-      )
+        e.target instanceof HTMLTextAreaElement
+      ) {
         return;
+      }
+
+      if (
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'PageDown' ||
+        e.code === 'PageUp' ||
+        e.code === 'Home' ||
+        e.code === 'End'
+      ) {
+        const el = resolveScrollTarget(e.target);
+        if (el) {
+          e.preventDefault();
+          const step = 64;
+          const page = Math.max(160, Math.round(el.clientHeight * 0.85));
+          if (e.code === 'ArrowDown') el.scrollBy({ top: step, behavior: 'auto' });
+          else if (e.code === 'ArrowUp') el.scrollBy({ top: -step, behavior: 'auto' });
+          else if (e.code === 'PageDown') el.scrollBy({ top: page, behavior: 'smooth' });
+          else if (e.code === 'PageUp') el.scrollBy({ top: -page, behavior: 'smooth' });
+          else if (e.code === 'Home') el.scrollTo({ top: 0, behavior: 'smooth' });
+          else if (e.code === 'End') el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+          return;
+        }
+      }
+
+      if (view !== 'deck' || showAddPanel || showKeyModal) return;
+      if (e.target instanceof HTMLButtonElement) return;
+
       if (e.code === 'Space') {
         e.preventDefault();
         setFlipped((f) => !f);
@@ -439,6 +534,13 @@ export default function App() {
           internet.
         </div>
       )}
+      {!sidebarCollapsed && (
+        <div
+          className="mobile-drawer-backdrop"
+          onClick={() => setSidebarCollapsed(true)}
+          aria-hidden="true"
+        />
+      )}
       <Sidebar
         collapsed={sidebarCollapsed}
         view={view}
@@ -472,18 +574,29 @@ export default function App() {
         onSelect={(slug) => {
           setView('deck');
           setIndex(problems.findIndex((p) => p.slug === slug));
+          closeMobileDrawer();
         }}
         onSync={handleSync}
         onSyncCompanies={handleSyncCompanies}
-        onAddCards={() => setShowAddPanel(true)}
+        onAddCards={() => {
+          setShowAddPanel(true);
+          closeMobileDrawer();
+        }}
         onConnect={handleConnect}
-        onViewChange={setView}
+        onViewChange={(v) => {
+          setView(v);
+          closeMobileDrawer();
+        }}
         onManualConnected={handleManualConnected}
         onDisconnect={handleDisconnect}
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}
         hasOwnAiKey={!!geminiKey}
-        onOpenAiKey={() => setShowKeyModal(true)}
+        onOpenAiKey={() => {
+          setShowKeyModal(true);
+          closeMobileDrawer();
+        }}
+        onCloseMobile={() => setSidebarCollapsed(true)}
       />
 
       <button
@@ -496,6 +609,40 @@ export default function App() {
       </button>
 
       <main className="main">
+        <div className="mobile-topbar">
+          <button
+            type="button"
+            className="pixel-btn small"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            aria-label="Open menu"
+          >
+            ☰ MENU
+          </button>
+          <span className="mobile-topbar-title">HaLeeCo</span>
+          <div className="mobile-topbar-tabs">
+            <button
+              type="button"
+              className={view === 'deck' ? 'active' : ''}
+              onClick={() => setView('deck')}
+            >
+              Deck
+            </button>
+            <button
+              type="button"
+              className={view === 'daily' ? 'active' : ''}
+              onClick={() => setView('daily')}
+            >
+              Daily
+            </button>
+            <button
+              type="button"
+              className={view === 'analysis' ? 'active' : ''}
+              onClick={() => setView('analysis')}
+            >
+              Stats
+            </button>
+          </div>
+        </div>
         <ErrorBoundary key={view}>
           {view === 'analysis' ? (
             <AnalysisView />

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   resetLocalStoreCache,
   upsertLocalProblems,
@@ -7,6 +7,7 @@ import {
   deleteLocalProblem,
   getLocalTodaysDailySet,
   completeLocalDailyCard,
+  answerLocalDailyQuiz,
   getLocalActivity,
   exportLocalBackup,
   importLocalBackup,
@@ -73,5 +74,38 @@ describe('localStore (browser-isolated persistence)', () => {
     await importLocalBackup(backup);
     expect((await listLocalProblems({})).length).toBe(2);
     expect((await getLocalActivity()).currentStreak).toBe(1);
+  });
+
+  it('does not repeat any daily question until a full cycle of all questions is done', async () => {
+    const deck = Array.from({ length: 15 }, (_, i) => makeProblem(`p-${i}`, `Problem ${i}`));
+    await upsertLocalProblems(deck);
+
+    vi.useFakeTimers();
+
+    vi.setSystemTime(new Date('2026-05-01T12:00:00Z'));
+    const day1 = await getLocalTodaysDailySet();
+    expect(day1.slugs.length).toBe(7);
+    for (const slug of day1.slugs) {
+      await completeLocalDailyCard(slug);
+      await answerLocalDailyQuiz(slug, false);
+    }
+
+    vi.setSystemTime(new Date('2026-05-02T12:00:00Z'));
+    const day2 = await getLocalTodaysDailySet();
+    expect(day2.slugs.length).toBe(7);
+    const seen = new Set(day1.slugs);
+    for (const slug of day2.slugs) {
+      expect(seen.has(slug)).toBe(false);
+      seen.add(slug);
+    }
+
+    vi.setSystemTime(new Date('2026-05-03T12:00:00Z'));
+    const day3 = await getLocalTodaysDailySet();
+    expect(day3.slugs.length).toBe(7);
+    expect(seen.has(day3.slugs[0])).toBe(false);
+    seen.add(day3.slugs[0]);
+    expect(seen.size).toBe(15);
+
+    vi.useRealTimers();
   });
 });

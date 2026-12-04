@@ -56,6 +56,11 @@ db.exec(`
     cat_url TEXT,
     sent_at INTEGER NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS app_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
 `);
 
 const problemColumns = db.prepare("PRAGMA table_info(problems)").all().map((c) => c.name);
@@ -173,6 +178,13 @@ export function deleteProblem(slug) {
         quiz ? JSON.stringify(quiz) : null,
         JSON.stringify(quizResults),
         row.date
+      );
+    }
+    const metaRow = db.prepare("SELECT value FROM app_meta WHERE key = 'daily_cycle_seen'").get();
+    if (metaRow) {
+      const filtered = JSON.parse(metaRow.value).filter((s) => s !== targetSlug);
+      db.prepare("UPDATE app_meta SET value = ? WHERE key = 'daily_cycle_seen'").run(
+        JSON.stringify(filtered)
       );
     }
   });
@@ -472,6 +484,42 @@ export function saveDailyQuizAnswer(date, slug, correct) {
   return getDailySet(date);
 }
 
+// Tracks which slugs have already been served in the current full-deck cycle
+// so nothing repeats until every question in the deck has had a turn.
+export function getCycleSeenSlugs(today = todayStr()) {
+  const hasDaily = !!db.prepare('SELECT 1 FROM daily_sets LIMIT 1').get();
+  const hasReviews = !!db.prepare('SELECT 1 FROM card_reviews LIMIT 1').get();
+  if (!hasDaily && !hasReviews) return [];
+
+  const row = db.prepare("SELECT value FROM app_meta WHERE key = 'daily_cycle_seen'").get();
+  if (row) return JSON.parse(row.value);
+
+  // First run after upgrading an existing DB: seed with slugs already seen in
+  // card_reviews or prior daily_sets so remaining unseen problems go first.
+  const seen = new Set();
+  for (const r of db.prepare('SELECT slug FROM card_reviews').all()) {
+    seen.add(r.slug);
+  }
+  for (const r of db.prepare('SELECT slugs FROM daily_sets WHERE date < ?').all(today)) {
+    for (const s of JSON.parse(r.slugs || '[]')) seen.add(s);
+  }
+  return [...seen];
+}
+
+export function setCycleSeenSlugs(slugs) {
+  db.prepare(
+    `INSERT INTO app_meta (key, value) VALUES ('daily_cycle_seen', ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+  ).run(JSON.stringify(slugs));
+}
+
+export function getPreviousDailySlugs(today = todayStr()) {
+  const row = db
+    .prepare('SELECT slugs FROM daily_sets WHERE date < ? ORDER BY date DESC LIMIT 1')
+    .get(today);
+  return row ? JSON.parse(row.slugs || '[]') : [];
+}
+
 // ---- Daily reminder history (ensures cat pics don't repeat back-to-back) ----
 
 export function getRecentReminderCatUrls(limit = 30) {
@@ -534,7 +582,9 @@ export function exportFullBackup() {
     quiz: row.quiz ? JSON.parse(row.quiz) : null,
     quizResults: JSON.parse(row.quiz_results),
   }));
-  return { version: 1, problems, activity, cardReviews, dailySets };
+  const cycleRow = db.prepare("SELECT value FROM app_meta WHERE key = 'daily_cycle_seen'").get();
+  const cycleSeenSlugs = cycleRow ? JSON.parse(cycleRow.value) : undefined;
+  return { version: 1, problems, activity, cardReviews, dailySets, cycleSeenSlugs };
 }
 
 export function importFullBackup(backup) {
@@ -604,6 +654,9 @@ export function importFullBackup(backup) {
         d.quiz ? JSON.stringify(d.quiz) : null,
         JSON.stringify(d.quizResults || {})
       );
+    }
+    if (Array.isArray(data.cycleSeenSlugs)) {
+      setCycleSeenSlugs(data.cycleSeenSlugs);
     }
   });
   restore(backup);
