@@ -8,20 +8,26 @@
     "dev": "node --watch-path=src src/index.js",
     "sync": "node src/syncCli.js",
     "remind": "node src/reminderCli.js",
+    "migrate:pg": "node src/migrateSqliteToPg.js",
     "setup:browser": "playwright install chromium",
     "test": "vitest run"
   },
   "dependencies": {
     "@google/genai": "^2.18.0",
     "better-sqlite3": "^11.7.0",
+    "bullmq": "^6.7.12",
     "cheerio": "^1.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "ioredis": "^6.1.1",
     "nodemailer": "^10.6.2",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
     "playwright": "^1.49.0"
   },
   "devDependencies": {
+    "autocannon": "^9.0.0",
     "vitest": "^4.1.11"
   }
 }

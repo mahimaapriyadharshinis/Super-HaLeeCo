@@ -1,41 +1,41 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
+import * as store from './store.js';
+import { DEFAULT_USER_ID } from './store.js';
 import {
-  listProblems,
-  getProblem,
-  allTags,
-  upsertProblem,
-  updateProblemFields,
-  deleteProblem,
-  slugExists,
-  pingActivity,
-  getActivity,
-  listSolvedProblems,
-  setProblemCompanies,
-  listAllCompanies,
-  getAllLeetCodeSlugs,
-  listBookmarkCategories,
-  listAllProblemDetails,
-  exportFullBackup,
-  importFullBackup,
-} from './db.js';
-import { buildCompanySlugMap, listCompanyCatalog, fetchCompanyProblems } from './companyTagsClient.js';
+  hashPassword,
+  verifyPassword,
+  signToken,
+  verifyToken,
+  generateExtensionToken,
+  hashExtensionToken,
+  extractBearerOrCookie,
+  setAuthCookie,
+  clearAuthCookie,
+} from './auth.js';
+import {
+  buildCompanySlugMap,
+  listCompanyCatalog,
+  fetchCompanyProblems,
+} from './companyTagsClient.js';
 import { runSync } from './sync.js';
 import {
   searchPublicQuestions,
   fetchRandomPublicQuestion,
   fetchCurrentUsername,
   fetchRandomQuestionByTag,
+  fetchPublicQuestion,
 } from './leetcodeClient.js';
 import {
   fetchRandomCodeforcesProblem,
   fetchRandomCodeforcesProblemByTopic,
 } from './codeforcesClient.js';
 import { fetchRandomHackerRankChallenge } from './hackerrankClient.js';
-import { aiEnabled } from './aiGenerate.js';
+import { aiEnabled, generateSocraticHint } from './aiGenerate.js';
 import { importPublicProblem } from './importProblem.js';
 import { slugify } from './util.js';
 import {
@@ -54,30 +54,31 @@ import {
   answerQuizQuestion,
 } from './daily.js';
 import { runDailyReminder } from './reminderAgent.js';
+import { logger, requestLogger, getMetricsSnapshot } from './logger.js';
+import {
+  cacheGet,
+  cacheSet,
+  cacheInvalidatePrefix,
+  pingRedis,
+  isRedisConfigured,
+} from './cache.js';
+import { createRateLimiter } from './middleware/rateLimit.js';
+import { enqueueJob, getQueueMetrics, initQueueWorker } from './queue.js';
+import { analyzeMistakes } from './mistakeAnalysis.js';
+import { trainLogisticRegression, predictRetentionProbability } from './ml/retentionModel.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '..', '..', '.env') });
 
-const app = express();
-app.use(cors());
+export const app = express();
+app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '20mb' }));
+app.use(requestLogger);
 
 function isIsolatedMode() {
   return process.env.DEMO_MODE === 'true';
 }
 
-app.get('/api/config', (_req, res) => {
-  res.json({
-    aiEnabled: aiEnabled(),
-    browserLoginSupported: browserLoginSupported(),
-    isolatedStorage: isIsolatedMode(),
-  });
-});
-
-// A visitor's own Gemini key, sent per-request from their browser's AI Key
-// modal — read here and threaded through to aiGenerate.js, never logged or
-// persisted server-side. Lets a hosted demo offer AI features without every
-// visitor sharing the deploy owner's quota.
 function personalGeminiKey(req) {
   return req.get('x-gemini-key')?.trim() || undefined;
 }
@@ -88,31 +89,192 @@ function personalLeetCodeCreds(req) {
   return session && csrfToken ? { session, csrfToken } : null;
 }
 
-// ---- LeetCode login (browser-assisted, no passwords touch this app) ----
+function sanitizeUser(u) {
+  if (!u) return null;
+  return {
+    id: u.id,
+    username: u.username,
+    email: u.email || null,
+    hasExtensionToken: !!u.extensionTokenHash,
+  };
+}
+
+// Attach authenticated user from JWT cookie / Bearer JWT / Extension Token
+async function attachUser(req, _res, next) {
+  try {
+    const raw = extractBearerOrCookie(req);
+    if (!raw) {
+      req.user = null;
+      return next();
+    }
+    if (raw.startsWith('hlc_')) {
+      const user = await store.findUserByExtensionTokenHash(hashExtensionToken(raw));
+      req.user = user || null;
+      return next();
+    }
+    const decoded = verifyToken(raw);
+    if (!decoded?.sub) {
+      req.user = null;
+      return next();
+    }
+    req.user = await store.findUserById(decoded.sub);
+    next();
+  } catch {
+    req.user = null;
+    next();
+  }
+}
+
+app.use(attachUser);
+
+function resolveUserId(req) {
+  return req.user?.id || DEFAULT_USER_ID;
+}
+
+function requireUserIfMultiTenant(req, res, next) {
+  const strict =
+    (store.isPostgresEnabled() && !isIsolatedMode()) || process.env.REQUIRE_AUTH === 'true';
+  if (strict && !req.user) {
+    return res.status(401).json({ error: 'Authentication required. Please log in.' });
+  }
+  next();
+}
+
+// Rate limiters
+const apiLimiter = createRateLimiter({ name: 'api', windowMs: 60_000, max: 180 });
+const authLimiter = createRateLimiter({
+  name: 'auth',
+  windowMs: 15 * 60_000,
+  max: 30,
+  keyFn: (req) => req.ip || 'anon',
+  message: 'Too many authentication attempts — wait a few minutes.',
+});
+const aiLimiter = createRateLimiter({
+  name: 'ai',
+  windowMs: 60 * 60_000,
+  max: 40,
+  message: 'AI quota rate limit reached for this hour — try again shortly.',
+});
+
+// ---- Health checks & Metrics (unthrottled) ----
+
+app.get('/healthz', (_req, res) => {
+  res.json({ ok: true, service: 'haleeco-api', uptimeSec: Math.round(process.uptime()) });
+});
+
+app.get('/readyz', async (_req, res) => {
+  try {
+    const dbStatus = await store.pingDb();
+    const redisStatus = await pingRedis();
+    const ready = dbStatus.ok && (!redisStatus.configured || redisStatus.ok);
+    res.status(ready ? 200 : 503).json({ ready, db: dbStatus, redis: redisStatus });
+  } catch (err) {
+    res.status(503).json({ ready: false, error: err.message });
+  }
+});
+
+app.get('/api/metrics', async (_req, res) => {
+  res.json({
+    ...getMetricsSnapshot(),
+    queue: await getQueueMetrics(),
+    storageEngine: store.isPostgresEnabled() ? 'postgres' : 'sqlite',
+    redisConfigured: isRedisConfigured(),
+  });
+});
+
+app.use('/api', apiLimiter);
+
+// ---- App Config & Multi-user Authentication ----
+
+app.get('/api/config', (req, res) => {
+  res.json({
+    aiEnabled: aiEnabled(),
+    browserLoginSupported: browserLoginSupported(),
+    isolatedStorage: isIsolatedMode() && !req.user,
+    multiUserEnabled: true,
+    authRequired: store.isPostgresEnabled() && !isIsolatedMode(),
+    storageEngine: store.isPostgresEnabled() ? 'postgres' : 'sqlite',
+    queueBackend: isRedisConfigured() ? 'bullmq-redis' : 'in-process',
+    user: sanitizeUser(req.user),
+  });
+});
+
+app.post('/api/auth/register', authLimiter, async (req, res) => {
+  const { username, email, password } = req.body || {};
+  const cleanUser = String(username || '').trim();
+  const cleanEmail = email ? String(email).trim().toLowerCase() : null;
+  if (!cleanUser || cleanUser.length < 2) {
+    return res.status(400).json({ error: 'Username must be at least 2 characters.' });
+  }
+  try {
+    const existing = await store.findUserByLogin(cleanUser);
+    if (existing) return res.status(409).json({ error: 'Username or email is already taken.' });
+    if (cleanEmail && (await store.findUserByLogin(cleanEmail))) {
+      return res.status(409).json({ error: 'Email is already registered.' });
+    }
+    const passwordHash = hashPassword(password);
+    const user = await store.createUser({ username: cleanUser, email: cleanEmail, passwordHash });
+    const token = signToken({ sub: user.id, username: user.username });
+    setAuthCookie(res, token);
+    res.status(201).json({ user: sanitizeUser(user), token });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/auth/login-account', authLimiter, async (req, res) => {
+  const { emailOrUsername, password } = req.body || {};
+  const user = await store.findUserByLogin(emailOrUsername);
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    return res.status(401).json({ error: 'Invalid username/email or password.' });
+  }
+  const token = signToken({ sub: user.id, username: user.username });
+  setAuthCookie(res, token);
+  res.json({ user: sanitizeUser(user), token });
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  clearAuthCookie(res);
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  res.json({ user: sanitizeUser(req.user) });
+});
+
+app.post('/api/auth/extension-token', async (req, res) => {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Sign in to an account first to generate an extension token.' });
+  }
+  const rawToken = generateExtensionToken();
+  await store.setUserExtensionTokenHash(req.user.id, hashExtensionToken(rawToken));
+  res.json({ extensionToken: rawToken });
+});
+
+// ---- LeetCode Cookie Connect (per-user in multi-user, or local .env fallback) ----
+
+function getEffectiveLeetCodeCreds(req) {
+  const headerCreds = personalLeetCodeCreds(req);
+  if (headerCreds) return headerCreds;
+  if (req.user?.leetcodeSession && req.user?.leetcodeCsrfToken) {
+    return { session: req.user.leetcodeSession, csrfToken: req.user.leetcodeCsrfToken };
+  }
+  if (!req.user && process.env.LEETCODE_SESSION && process.env.LEETCODE_CSRFTOKEN) {
+    return { session: process.env.LEETCODE_SESSION, csrfToken: process.env.LEETCODE_CSRFTOKEN };
+  }
+  return null;
+}
 
 app.get('/api/auth/status', async (req, res) => {
-  if (isIsolatedMode()) {
-    const creds = personalLeetCodeCreds(req);
-    if (!creds) return res.json({ connected: false, username: null });
-    let username = null;
-    try {
-      username = await fetchCurrentUsername(creds);
-    } catch {
-      username = null;
-    }
-    return res.json({ connected: !!username, username });
-  }
-
-  const connected = !!(process.env.LEETCODE_SESSION && process.env.LEETCODE_CSRFTOKEN);
+  const creds = getEffectiveLeetCodeCreds(req);
+  if (!creds) return res.json({ connected: false, username: null });
   let username = null;
-  if (connected) {
-    try {
-      username = await fetchCurrentUsername();
-    } catch {
-      username = null;
-    }
+  try {
+    username = await fetchCurrentUsername(creds);
+  } catch {
+    username = null;
   }
-  res.json({ connected: connected && !!username, username });
+  res.json({ connected: !!username, username });
 });
 
 app.post('/api/auth/login', (_req, res) => {
@@ -123,76 +285,142 @@ app.get('/api/auth/login/status', (_req, res) => {
   res.json(getLoginState());
 });
 
-// Fallback for when the browser-popup flow can't complete (LeetCode's
-// Cloudflare check reliably stalls on a fresh automated browser profile —
-// this is a known, structural limitation, not a fluke). You paste the two
-// cookie values yourself from a normal logged-in browser tab.
 app.post('/api/auth/manual', async (req, res) => {
-  const { session, csrfToken } = req.body;
+  const { session, csrfToken } = req.body || {};
   if (!session || !csrfToken) {
     return res.status(400).json({ error: 'Both session and csrfToken are required' });
   }
 
-  if (isIsolatedMode()) {
-    try {
-      const username = await fetchCurrentUsername({ session, csrfToken });
-      if (!username) {
-        return res.status(400).json({
-          error:
-            'LeetCode says this session is not signed in — double check you copied both values while logged in.',
-        });
-      }
-      return res.json({ connected: true, username });
-    } catch (err) {
-      return res.status(400).json({ error: `Couldn't verify session: ${err.message}` });
-    }
-  }
-
-  process.env.LEETCODE_SESSION = session;
-  process.env.LEETCODE_CSRFTOKEN = csrfToken;
-  updateEnvFile({ LEETCODE_SESSION: session, LEETCODE_CSRFTOKEN: csrfToken });
-
   try {
-    const username = await fetchCurrentUsername();
+    const username = await fetchCurrentUsername({ session, csrfToken });
     if (!username) {
-      return res.status(400).json({ error: 'Those values were saved, but LeetCode says this session is not signed in — double check you copied both values while logged in.' });
+      return res.status(400).json({
+        error:
+          'LeetCode says this session is not signed in — double check you copied both values while logged in.',
+      });
+    }
+    if (req.user) {
+      await store.setUserLeetCodeCreds(req.user.id, session, csrfToken);
+    } else if (!isIsolatedMode()) {
+      process.env.LEETCODE_SESSION = session;
+      process.env.LEETCODE_CSRFTOKEN = csrfToken;
+      updateEnvFile({ LEETCODE_SESSION: session, LEETCODE_CSRFTOKEN: csrfToken });
     }
     res.json({ connected: true, username });
   } catch (err) {
-    res.status(400).json({ error: `Saved, but couldn't verify it: ${err.message}` });
+    res.status(400).json({ error: `Couldn't verify session: ${err.message}` });
   }
 });
 
-app.get('/api/problems', (req, res) => {
+// ---- Chrome Extension Submission Capture ----
+
+app.post('/api/submissions/capture', async (req, res) => {
+  if (!req.user && store.isPostgresEnabled()) {
+    return res.status(401).json({ error: 'Valid extension Bearer token or session required.' });
+  }
+  const userId = resolveUserId(req);
+  const body = req.body || {};
+  const slug = String(body.slug || '').trim().toLowerCase();
+  if (!slug) {
+    return res.status(400).json({ error: 'Problem slug is required.' });
+  }
+
+  try {
+    let title = body.title;
+    let difficulty = body.difficulty;
+    let tags = Array.isArray(body.tags) ? body.tags : null;
+    let contentHtml = body.contentHtml;
+    let questionId = body.questionId ?? null;
+    let sampleTestcase = body.sampleTestcase ?? '';
+    let exampleTestcases = body.exampleTestcases ?? '';
+
+    if (!contentHtml || !title || !tags) {
+      try {
+        const q = await fetchPublicQuestion(slug);
+        title = title || q.title;
+        difficulty = difficulty || q.difficulty;
+        tags = tags || q.topicTags.map((t) => t.name);
+        contentHtml = contentHtml || q.content;
+        questionId = questionId ?? q.questionId;
+        sampleTestcase = sampleTestcase || q.sampleTestCase || '';
+        exampleTestcases = exampleTestcases || q.exampleTestcases || '';
+      } catch {
+        // Proceed with captured payload if public fetch is offline
+      }
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    await store.upsertProblem(
+      {
+        slug,
+        questionId: questionId ?? null,
+        title: title || slug,
+        difficulty: difficulty || 'Medium',
+        tags: JSON.stringify(tags || []),
+        contentHtml: contentHtml || '',
+        sampleTestcase,
+        exampleTestcases,
+        code: body.code || '',
+        lang: body.lang || 'plaintext',
+        submissionId: body.submissionId ? String(body.submissionId) : null,
+        submittedAt: Number(body.submittedAt || now),
+        syncedAt: now,
+        source: 'own',
+        platform: body.platform || 'leetcode',
+        sourceUrl: `https://leetcode.com/problems/${slug}/`,
+      },
+      userId
+    );
+    await cacheInvalidatePrefix(`analysis:${userId}`);
+    await cacheInvalidatePrefix(`problems:${userId}`);
+    res.status(201).json(await store.getProblem(slug, userId));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---- Problems & Metadata ----
+
+app.get('/api/problems', requireUserIfMultiTenant, async (req, res) => {
+  const userId = resolveUserId(req);
   const { difficulty, tag, q, source, company, bookmark } = req.query;
-  res.json(listProblems({ difficulty, tag, q, source, company, bookmark }));
+  const filterKey = JSON.stringify({ difficulty, tag, q, source, company, bookmark });
+  const cacheKey = `problems:${userId}:${filterKey}`;
+  const cached = await cacheGet(cacheKey);
+  if (cached) return res.json(cached);
+  const list = await store.listProblems({ difficulty, tag, q, source, company, bookmark }, userId);
+  await cacheSet(cacheKey, list, 300);
+  res.json(list);
 });
 
-app.get('/api/bookmarks/categories', (_req, res) => {
-  res.json(listBookmarkCategories());
+app.get('/api/bookmarks/categories', requireUserIfMultiTenant, async (req, res) => {
+  res.json(await store.listBookmarkCategories(resolveUserId(req)));
 });
 
-app.get('/api/companies', (_req, res) => {
-  res.json(listAllCompanies());
+app.get('/api/companies', requireUserIfMultiTenant, async (req, res) => {
+  res.json(await store.listAllCompanies(resolveUserId(req)));
 });
 
-app.get('/api/demo-deck', (_req, res) => {
-  res.json(listAllProblemDetails());
+app.get('/api/demo-deck', async (_req, res) => {
+  res.json(await store.listAllProblemDetails(DEFAULT_USER_ID));
 });
 
-app.get('/api/backup', (_req, res) => {
-  if (isIsolatedMode()) {
-    return res.status(403).json({ error: 'Server backup is disabled in hosted mode.' });
+app.get('/api/backup', requireUserIfMultiTenant, async (req, res) => {
+  if (isIsolatedMode() && !req.user) {
+    return res.status(403).json({ error: 'Server backup is disabled in guest demo mode.' });
   }
-  res.json(exportFullBackup());
+  res.json(await store.exportFullBackup(resolveUserId(req)));
 });
 
-app.post('/api/backup', (req, res) => {
-  if (isIsolatedMode()) {
-    return res.status(403).json({ error: 'Server backup restore is disabled in hosted mode.' });
+app.post('/api/backup', requireUserIfMultiTenant, async (req, res) => {
+  if (isIsolatedMode() && !req.user) {
+    return res.status(403).json({ error: 'Server backup restore is disabled in guest demo mode.' });
   }
   try {
-    importFullBackup(req.body);
+    const userId = resolveUserId(req);
+    await store.importFullBackup(req.body, userId);
+    await cacheInvalidatePrefix(`analysis:${userId}`);
+    await cacheInvalidatePrefix(`problems:${userId}`);
     res.json({ ok: true });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -200,14 +428,27 @@ app.post('/api/backup', (req, res) => {
 });
 
 let companySyncInProgress = false;
-app.post('/api/companies/sync', async (req, res) => {
+app.post('/api/companies/sync', requireUserIfMultiTenant, async (req, res) => {
   if (companySyncInProgress) {
     return res.status(409).json({ error: 'A company-tag sync is already running.' });
   }
   companySyncInProgress = true;
   try {
-    const slugMap = await buildCompanySlugMap();
-    if (isIsolatedMode()) {
+    const userId = resolveUserId(req);
+    let slugEntries = await cacheGet('companies:slugMap');
+    let slugMap;
+    if (slugEntries) {
+      slugMap = new Map(slugEntries.map(([k, v]) => [k, new Set(v)]));
+    } else {
+      slugMap = await buildCompanySlugMap();
+      await cacheSet(
+        'companies:slugMap',
+        [...slugMap.entries()].map(([k, v]) => [k, [...v]]),
+        3600
+      );
+    }
+
+    if (isIsolatedMode() && !req.user) {
       const targetSlugs = Array.isArray(req.body?.slugs) ? req.body.slugs : [];
       const companyMap = {};
       let tagged = 0;
@@ -226,15 +467,16 @@ app.post('/api/companies/sync', async (req, res) => {
       });
     }
 
-    const ourSlugs = getAllLeetCodeSlugs();
+    const ourSlugs = await store.getAllLeetCodeSlugs(userId);
     let tagged = 0;
-    for (const slug of ourSlugs) {
+      for (const slug of ourSlugs) {
       const companies = slugMap.get(slug);
       if (companies && companies.size > 0) {
-        setProblemCompanies(slug, [...companies].sort());
+        await store.setProblemCompanies(slug, [...companies].sort(), userId);
         tagged++;
       }
     }
+    await cacheInvalidatePrefix(`problems:${userId}`);
     res.json({ tagged, totalChecked: ourSlugs.length, companiesFound: slugMap.size });
   } catch (err) {
     res.status(502).json({ error: err.message });
@@ -243,12 +485,13 @@ app.post('/api/companies/sync', async (req, res) => {
   }
 });
 
-// Full dataset catalog — for browsing/searching questions by company that
-// aren't in your deck yet, as opposed to /api/companies which only lists
-// companies already tagged on problems you have.
 app.get('/api/companies/catalog', async (_req, res) => {
   try {
-    res.json(await listCompanyCatalog());
+    const cached = await cacheGet('companies:catalog');
+    if (cached) return res.json(cached);
+    const catalog = await listCompanyCatalog();
+    await cacheSet('companies:catalog', catalog, 3600);
+    res.json(catalog);
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
@@ -256,48 +499,65 @@ app.get('/api/companies/catalog', async (_req, res) => {
 
 app.get('/api/companies/:company/problems', async (req, res) => {
   try {
-    res.json(await fetchCompanyProblems(req.params.company));
+    const key = `companies:list:${req.params.company}`;
+    const cached = await cacheGet(key);
+    if (cached) return res.json(cached);
+    const items = await fetchCompanyProblems(req.params.company);
+    await cacheSet(key, items, 3600);
+    res.json(items);
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
 });
 
-app.post('/api/problems/:slug/tag-company', (req, res) => {
-  const problem = getProblem(req.params.slug);
+app.post('/api/problems/:slug/tag-company', requireUserIfMultiTenant, async (req, res) => {
+  const userId = resolveUserId(req);
+  const problem = await store.getProblem(req.params.slug, userId);
   if (!problem) return res.status(404).json({ error: 'Not found' });
   const company = req.body?.company;
   if (!company) return res.status(400).json({ error: 'company is required' });
   const merged = Array.from(new Set([...(problem.companies || []), company])).sort();
-  setProblemCompanies(req.params.slug, merged);
-  res.json(getProblem(req.params.slug));
+  await store.setProblemCompanies(req.params.slug, merged, userId);
+  await cacheInvalidatePrefix(`problems:${userId}`);
+  res.json(await store.getProblem(req.params.slug, userId));
 });
 
-app.get('/api/tags', (_req, res) => {
-  res.json(allTags());
+app.get('/api/tags', requireUserIfMultiTenant, async (req, res) => {
+  res.json(await store.allTags(resolveUserId(req)));
 });
 
-app.get('/api/problems/:slug', (req, res) => {
-  const problem = getProblem(req.params.slug);
+app.get('/api/problems/:slug', requireUserIfMultiTenant, async (req, res) => {
+  const problem = await store.getProblem(req.params.slug, resolveUserId(req));
   if (!problem) return res.status(404).json({ error: 'Not found' });
   res.json(problem);
 });
 
-app.patch('/api/problems/:slug', (req, res) => {
-  if (!getProblem(req.params.slug)) return res.status(404).json({ error: 'Not found' });
-  updateProblemFields(req.params.slug, req.body);
-  res.json(getProblem(req.params.slug));
+app.patch('/api/problems/:slug', requireUserIfMultiTenant, async (req, res) => {
+  const userId = resolveUserId(req);
+  if (!(await store.getProblem(req.params.slug, userId))) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  await store.updateProblemFields(req.params.slug, req.body, userId);
+  await cacheInvalidatePrefix(`analysis:${userId}`);
+  await cacheInvalidatePrefix(`problems:${userId}`);
+  res.json(await store.getProblem(req.params.slug, userId));
 });
 
-app.delete('/api/problems/:slug', (req, res) => {
-  deleteProblem(req.params.slug);
+app.delete('/api/problems/:slug', requireUserIfMultiTenant, async (req, res) => {
+  const userId = resolveUserId(req);
+  await store.deleteProblem(req.params.slug, userId);
+  await cacheInvalidatePrefix(`analysis:${userId}`);
+  await cacheInvalidatePrefix(`problems:${userId}`);
   res.status(204).end();
 });
 
-let syncInProgress = false;
+// ---- Background Sync & Job Status ----
 
-app.post('/api/sync', async (req, res) => {
-  if (isIsolatedMode()) {
-    const creds = personalLeetCodeCreds(req);
+app.post('/api/sync', requireUserIfMultiTenant, async (req, res) => {
+  const userId = resolveUserId(req);
+  const creds = getEffectiveLeetCodeCreds(req);
+
+  if (isIsolatedMode() && !req.user) {
     if (!creds) {
       return res.status(401).json({
         error: 'Connect LeetCode with your cookies first (saved only in your browser).',
@@ -308,6 +568,7 @@ app.post('/api/sync', async (req, res) => {
       const excludeSlugs = Array.isArray(req.body?.excludeSlugs) ? req.body.excludeSlugs : [];
       const batchLimit = Number(req.body?.batchLimit) > 0 ? Number(req.body.batchLimit) : 45;
       const summary = await runSync({
+        userId,
         credentials: creds,
         knownSubmissions,
         excludeSlugs,
@@ -320,33 +581,42 @@ app.post('/api/sync', async (req, res) => {
     }
   }
 
-  if (syncInProgress) {
-    return res.status(409).json({ error: 'A sync is already running' });
+  if (req.query.wait === 'true') {
+    const summary = await runSync({ userId, credentials: creds || undefined });
+    await cacheInvalidatePrefix(`analysis:${userId}`);
+    await cacheInvalidatePrefix(`problems:${userId}`);
+    return res.json(summary);
   }
-  syncInProgress = true;
-  try {
-    const summary = await runSync();
-    res.json(summary);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  } finally {
-    syncInProgress = false;
-  }
+
+  const job = await enqueueJob('sync-submissions', userId, {
+    credentials: creds || undefined,
+    persist: true,
+  });
+  res.status(202).json(job);
 });
 
-// ---- Public LeetCode browsing (not tied to your own submissions) ----
+app.get('/api/jobs/:id', requireUserIfMultiTenant, async (req, res) => {
+  const job = await store.getJobRecord(req.params.id, resolveUserId(req));
+  if (!job) return res.status(404).json({ error: 'Job not found' });
+  res.json(job);
+});
+
+// ---- Public Browsing & Import ----
 
 app.get('/api/leetcode/search', async (req, res) => {
   try {
-    const results = await searchPublicQuestions(req.query.q || '', 15);
+    const q = String(req.query.q || '');
+    const cacheKey = `lc:search:${q.toLowerCase()}`;
+    const cached = await cacheGet(cacheKey);
+    if (cached) return res.json(cached);
+    const results = await searchPublicQuestions(q, 15);
+    await cacheSet(cacheKey, results, 600);
     res.json(results);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Grab a random problem from whichever platform. Returns a normalized
-// summary; the `id` is opaque and gets passed straight back to /import.
 app.get('/api/random', async (req, res) => {
   const platform = req.query.platform || 'leetcode';
   try {
@@ -386,47 +656,119 @@ app.get('/api/random', async (req, res) => {
   }
 });
 
-// Topic coverage across your own solved problems, for the Analysis view.
-app.get('/api/analysis', (_req, res) => {
-  res.json(getTopicAnalysis(listSolvedProblems()));
+app.get('/api/analysis', requireUserIfMultiTenant, async (req, res) => {
+  const userId = resolveUserId(req);
+  const key = `analysis:${userId}:topics`;
+  const cached = await cacheGet(key);
+  if (cached) return res.json(cached);
+  const result = getTopicAnalysis(await store.listSolvedProblems(userId));
+  await cacheSet(key, result, 300);
+  res.json(result);
 });
 
-// ---- Today's Work: a daily set of 5 real solves + a completion quiz, ----
-// ---- extendable in +5 batches via "give me more" ----
+// ---- AI Mistake Analysis, Hints & 7-Day Retention ML ----
 
-app.get('/api/daily', (_req, res) => {
+app.get('/api/analysis/mistakes', requireUserIfMultiTenant, async (req, res) => {
+  const events = await store.listReviewEvents(resolveUserId(req));
+  res.json(analyzeMistakes(events));
+});
+
+app.post('/api/hints', aiLimiter, async (req, res) => {
+  const { slug, title, topic, contentHtml, code, question } = req.body || {};
+  let problem = null;
+  if (slug) {
+    problem = await store.getProblem(slug, resolveUserId(req));
+  }
+  const hint = await generateSocraticHint({
+    title: title || problem?.title || slug || 'this problem',
+    topic: topic || problem?.tags?.[0] || 'DSA',
+    contentHtml: contentHtml ?? problem?.contentHtml ?? '',
+    code: code ?? problem?.code ?? '',
+    question: question || '',
+    apiKey: personalGeminiKey(req),
+  });
+  res.json({ hint });
+});
+
+app.get('/api/ml/retention', requireUserIfMultiTenant, async (req, res) => {
+  const userId = resolveUserId(req);
+  const events = await store.listReviewEvents(userId);
+  const model = trainLogisticRegression(events);
+  let cardPredictions = [];
+  if (model.trained) {
+    const problems = await store.listProblems({}, userId);
+    const srsMap = await store.getCardSrsMap(userId);
+    const today = store.todayStr();
+    cardPredictions = problems.slice(0, 30).map((p) => {
+      const srs = srsMap.get(p.slug);
+      const slugEv = events.filter((e) => e.slug === p.slug);
+      const pastAcc =
+        slugEv.length > 0 ? slugEv.filter((e) => e.correct).length / slugEv.length : 0.5;
+      const daysSinceLast = srs?.lastReviewedAt
+        ? Math.max(
+            0,
+            Math.round(
+              (new Date(`${today}T00:00:00Z`) - new Date(`${srs.lastReviewedAt}T00:00:00Z`)) /
+                86400000
+            )
+          )
+        : 7;
+      const prob = predictRetentionProbability(model, {
+        repsBefore: srs?.reps ?? 0,
+        intervalBefore: srs?.intervalDays ?? 0,
+        easeBefore: srs?.easeFactor ?? 2.5,
+        daysSinceLast,
+        pastAccuracy: pastAcc,
+        difficulty: p.difficulty,
+        hintUsed: false,
+      });
+      return { slug: p.slug, title: p.title, difficulty: p.difficulty, recallProb7d: prob };
+    });
+  }
+  res.json({ model, cardPredictions });
+});
+
+// ---- Today's Work & Verified Quizzes ----
+
+app.get('/api/daily', requireUserIfMultiTenant, async (req, res) => {
   try {
-    res.json(getTodaysDailySet());
+    res.json(await getTodaysDailySet(resolveUserId(req)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/daily/more', (_req, res) => {
+app.post('/api/daily/more', requireUserIfMultiTenant, async (req, res) => {
   try {
-    res.json(addMoreDailyCards());
+    res.json(await addMoreDailyCards(resolveUserId(req)));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
-app.post('/api/daily/complete', (req, res) => {
+app.post('/api/daily/complete', requireUserIfMultiTenant, async (req, res) => {
   try {
-    res.json(completeDailyCard(req.body.slug));
+    res.json(await completeDailyCard(req.body.slug, resolveUserId(req)));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
-app.get('/api/daily/quiz', async (req, res) => {
+app.get('/api/daily/quiz', requireUserIfMultiTenant, aiLimiter, async (req, res) => {
   try {
-    res.json(await getOrGenerateQuiz(personalGeminiKey(req)));
+    res.json(await getOrGenerateQuiz(personalGeminiKey(req), resolveUserId(req)));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
-app.post('/api/daily/quiz', async (req, res) => {
+app.post('/api/daily/quiz/job', requireUserIfMultiTenant, aiLimiter, async (req, res) => {
+  const userId = resolveUserId(req);
+  const job = await enqueueJob('generate-quiz', userId, { apiKey: personalGeminiKey(req) });
+  res.status(202).json(job);
+});
+
+app.post('/api/daily/quiz', aiLimiter, async (req, res) => {
   try {
     const cards = Array.isArray(req.body?.cards) ? req.body.cards : [];
     res.json(await generateQuizForCards(cards, personalGeminiKey(req)));
@@ -435,16 +777,20 @@ app.post('/api/daily/quiz', async (req, res) => {
   }
 });
 
-app.post('/api/daily/quiz/answer', (req, res) => {
+app.post('/api/daily/quiz/answer', requireUserIfMultiTenant, async (req, res) => {
   try {
-    res.json(answerQuizQuestion(req.body.slug, !!req.body.correct));
+    res.json(
+      await answerQuizQuestion(req.body.slug, !!req.body.correct, {
+        userId: resolveUserId(req),
+        hintUsed: !!req.body.hintUsed,
+        errorCategory: req.body.errorCategory,
+      })
+    );
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
-// Like /api/random, but biased toward important topics you haven't solved
-// (or have solved the least) instead of picking uniformly at random.
 async function handleSmartPick(platform, solved) {
   const topic = pickWeakTopic(solved);
 
@@ -491,10 +837,10 @@ async function handleSmartPick(platform, solved) {
   return null;
 }
 
-app.get('/api/smart-pick', async (req, res) => {
+app.get('/api/smart-pick', requireUserIfMultiTenant, async (req, res) => {
   const platform = req.query.platform || 'leetcode';
   try {
-    const solved = listSolvedProblems();
+    const solved = await store.listSolvedProblems(resolveUserId(req));
     const result = await handleSmartPick(platform, solved);
     if (!result) return res.status(400).json({ error: `Smart Pick isn't available for "${platform}" yet` });
     res.json(result);
@@ -506,7 +852,9 @@ app.get('/api/smart-pick', async (req, res) => {
 app.post('/api/smart-pick', async (req, res) => {
   const platform = req.body?.platform || 'leetcode';
   try {
-    const solved = Array.isArray(req.body?.solved) ? req.body.solved : listSolvedProblems();
+    const solved = Array.isArray(req.body?.solved)
+      ? req.body.solved
+      : await store.listSolvedProblems(resolveUserId(req));
     const result = await handleSmartPick(platform, solved);
     if (!result) return res.status(400).json({ error: `Smart Pick isn't available for "${platform}" yet` });
     res.json(result);
@@ -515,27 +863,30 @@ app.post('/api/smart-pick', async (req, res) => {
   }
 });
 
-// Import a problem from any platform as a flashcard. If generateSolution is
-// true and a Gemini API key is configured, a solution is written by Gemini;
-// otherwise the card is created with empty code for you to fill in yourself.
-app.post('/api/problems/import', async (req, res) => {
+app.post('/api/problems/import', aiLimiter, async (req, res) => {
   const { platform = 'leetcode', id, generateSolution: wantSolution, language } = req.body;
+  const userId = resolveUserId(req);
+  const persist = !isIsolatedMode() || !!req.user;
   try {
     const problem = await importPublicProblem(platform, id, {
       wantSolution,
       language,
       apiKey: personalGeminiKey(req),
-      persist: !isIsolatedMode(),
+      persist,
+      userId,
     });
+    if (persist) {
+      await cacheInvalidatePrefix(`analysis:${userId}`);
+      await cacheInvalidatePrefix(`problems:${userId}`);
+    }
     res.json(problem);
   } catch (err) {
     res.status(err.message?.startsWith('Unknown platform') ? 400 : 500).json({ error: err.message });
   }
 });
 
-// Create a fully hand-written card (paste your own question/answer from
-// wherever — a book, a blog, ChatGPT, whatever).
-app.post('/api/problems/manual', (req, res) => {
+app.post('/api/problems/manual', requireUserIfMultiTenant, async (req, res) => {
+  const userId = resolveUserId(req);
   const { title, difficulty, tags, contentHtml, code, lang } = req.body;
   if (!title) return res.status(400).json({ error: 'title is required' });
 
@@ -543,49 +894,53 @@ app.post('/api/problems/manual', (req, res) => {
   if (!slug) slug = `card-${Date.now()}`;
   let uniqueSlug = slug;
   let i = 2;
-  while (slugExists(uniqueSlug)) {
+  while (await store.slugExists(uniqueSlug, userId)) {
     uniqueSlug = `${slug}-${i++}`;
   }
 
-  upsertProblem({
-    slug: uniqueSlug,
-    questionId: null,
-    title,
-    difficulty: difficulty || 'Medium',
-    tags: JSON.stringify(tags || []),
-    contentHtml: contentHtml || '',
-    sampleTestcase: '',
-    exampleTestcases: '',
-    code: code || '',
-    lang: lang || 'plaintext',
-    submissionId: null,
-    submittedAt: Math.floor(Date.now() / 1000),
-    syncedAt: Math.floor(Date.now() / 1000),
-    source: 'manual',
-    platform: 'manual',
-    sourceUrl: null,
-  });
-
-  res.status(201).json(getProblem(uniqueSlug));
+  await store.upsertProblem(
+    {
+      slug: uniqueSlug,
+      questionId: null,
+      title,
+      difficulty: difficulty || 'Medium',
+      tags: JSON.stringify(tags || []),
+      contentHtml: contentHtml || '',
+      sampleTestcase: '',
+      exampleTestcases: '',
+      code: code || '',
+      lang: lang || 'plaintext',
+      submissionId: null,
+      submittedAt: Math.floor(Date.now() / 1000),
+      syncedAt: Math.floor(Date.now() / 1000),
+      source: 'manual',
+      platform: 'manual',
+      sourceUrl: null,
+    },
+    userId
+  );
+  await cacheInvalidatePrefix(`analysis:${userId}`);
+  await cacheInvalidatePrefix(`problems:${userId}`);
+  res.status(201).json(await store.getProblem(uniqueSlug, userId));
 });
 
-// ---- Streak tracking ----
-
-app.post('/api/activity/ping', (_req, res) => {
-  pingActivity();
-  res.json(getActivity());
+app.post('/api/activity/ping', requireUserIfMultiTenant, async (req, res) => {
+  const userId = resolveUserId(req);
+  await store.pingActivity(userId);
+  res.json(await store.getActivity(140, userId));
 });
 
-app.get('/api/activity', (_req, res) => {
-  res.json(getActivity());
+app.get('/api/activity', requireUserIfMultiTenant, async (req, res) => {
+  res.json(await store.getActivity(140, resolveUserId(req)));
 });
 
-// ---- Cute daily reminder agent ----
+// ---- Daily Reminder Agent ----
 
 function authorizeReminder(req, res) {
   const secret = process.env.REMINDER_SECRET?.trim();
   if (!secret) return true;
-  const header = req.get('x-reminder-secret') || req.get('authorization')?.replace(/^Bearer\s+/i, '');
+  const header =
+    req.get('x-reminder-secret') || req.get('authorization')?.replace(/^Bearer\s+/i, '');
   if (header !== secret) {
     res.status(401).json({ error: 'Invalid reminder secret.' });
     return false;
@@ -595,8 +950,17 @@ function authorizeReminder(req, res) {
 
 app.get('/api/reminder/preview', async (req, res) => {
   try {
-    const result = await runDailyReminder({ dryRun: true, apiKey: personalGeminiKey(req) });
-    res.json({ subject: result.subject, catUrl: result.catUrl, text: result.text, html: result.html });
+    const result = await runDailyReminder({
+      dryRun: true,
+      apiKey: personalGeminiKey(req),
+      userId: resolveUserId(req),
+    });
+    res.json({
+      subject: result.subject,
+      catUrl: result.catUrl,
+      text: result.text,
+      html: result.html,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -609,17 +973,21 @@ app.post('/api/reminder/send', async (req, res) => {
       dryRun: false,
       toEmail: req.body?.toEmail || undefined,
       apiKey: personalGeminiKey(req),
+      userId: resolveUserId(req),
     });
-    res.json({ sent: true, provider: result.provider, to: result.to, subject: result.subject, catUrl: result.catUrl });
+    res.json({
+      sent: true,
+      provider: result.provider,
+      to: result.to,
+      subject: result.subject,
+      catUrl: result.catUrl,
+    });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
-// In local dev, Vite serves the client separately and only proxies /api/*
-// here — this block is inert then. It only matters for a single-container
-// deploy (Docker/hosted demo), where this same server also serves the
-// already-built client bundle and its SPA routes.
+// Static SPA serving
 const clientDist = path.join(__dirname, '..', '..', 'client', 'dist');
 app.use(express.static(clientDist));
 app.use((req, res, next) => {
@@ -630,18 +998,25 @@ app.use((req, res, next) => {
 });
 
 const port = process.env.PORT || 5174;
-// Bind to loopback only by default (see README) — a hosted deploy sets
-// HOST=0.0.0.0 explicitly so the platform's router can reach the container.
 const host = process.env.HOST || '127.0.0.1';
 
 async function start() {
-  if (process.env.DEMO_MODE === 'true') {
+  initQueueWorker();
+  if (isIsolatedMode()) {
     const { seedDemoDeck } = await import('./demoSeed.js');
-    await seedDemoDeck().catch((err) => console.error('DEMO_MODE seed failed:', err));
+    await seedDemoDeck(DEFAULT_USER_ID).catch((err) =>
+      logger.warn({ err: err.message }, 'DEMO_MODE seed failed')
+    );
   }
   app.listen(port, host, () => {
-    console.log(`Server listening on http://${host}:${port}`);
+    logger.info({ host, port, db: store.isPostgresEnabled() ? 'postgres' : 'sqlite' }, 'Server listening');
   });
 }
 
-start();
+if (
+  process.env.NODE_ENV !== 'test' &&
+  process.argv[1] &&
+  path.resolve(process.argv[1]).toLowerCase() === path.resolve(fileURLToPath(import.meta.url)).toLowerCase()
+) {
+  start();
+}

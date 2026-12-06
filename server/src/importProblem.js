@@ -1,7 +1,7 @@
 import { fetchPublicQuestion } from './leetcodeClient.js';
 import { fetchCodeforcesStatement } from './codeforcesClient.js';
 import { fetchHackerRankChallengeDetail } from './hackerrankClient.js';
-import { getProblem, upsertProblem } from './db.js';
+import { getProblem, upsertProblem, DEFAULT_USER_ID } from './store.js';
 import { generateSolution, aiEnabled } from './aiGenerate.js';
 
 // Shared by the /api/problems/import route and the demo-mode seed script —
@@ -10,7 +10,7 @@ import { generateSolution, aiEnabled } from './aiGenerate.js';
 export async function importPublicProblem(
   platform,
   id,
-  { wantSolution = false, language, apiKey, persist = true } = {}
+  { wantSolution = false, language, apiKey, persist = true, userId = DEFAULT_USER_ID } = {}
 ) {
   let slug, title, difficulty, tags, contentHtml, sourceUrl, questionId, sampleTestcase, exampleTestcases;
 
@@ -49,7 +49,7 @@ export async function importPublicProblem(
   // Never let an import clobber a real synced solve of yours that happens
   // to share the same slug (e.g. re-importing "two-sum" for an AI answer).
   if (persist) {
-    const existing = getProblem(slug);
+    const existing = await getProblem(slug, userId);
     if (existing && existing.source === 'own') return existing;
   }
 
@@ -88,11 +88,14 @@ export async function importPublicProblem(
     return record;
   }
 
-  upsertProblem({
-    ...record,
-    tags: JSON.stringify(tags),
-    submissionId: null,
-  });
+  await upsertProblem(
+    {
+      ...record,
+      tags: JSON.stringify(tags),
+      submissionId: null,
+    },
+    userId
+  );
 
-  return getProblem(slug);
+  return getProblem(slug, userId);
 }

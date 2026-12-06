@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        width: 300px;
+        margin: 0;
+        padding: 12px;
+        background: #05080a;
+        color: #cdf7d8;
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 14px;
+        color: #39ff6a;
+      }
+      label {
+        display: block;
+        margin: 8px 0 4px;
+        color: #5f8f6d;
+        font-size: 11px;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 6px 8px;
+        background: #0e1a15;
+        color: #cdf7d8;
+        border: 1px solid #1f6b38;
+        font-family: inherit;
+        font-size: 12px;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        margin-top: 10px;
+      }
+      button {
+        flex: 1;
+        padding: 7px 8px;
+        background: #0e1a15;
+        color: #39ff6a;
+        border: 1px solid #1f6b38;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      button.accent {
+        background: #1f6b38;
+        color: #04140a;
+      }
+      #status {
+        margin-top: 10px;
+        font-size: 11px;
+        line-height: 1.4;
+        color: #8dffb8;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>HaLeeCo Capture</h1>
+    <label for="apiUrl">HaLeeCo Server URL</label>
+    <input id="apiUrl" type="url" placeholder="http://localhost:5174" />
+    <label for="token">Extension API Token</label>
+    <input id="token" type="password" placeholder="hlc_..." />
+    <div class="row">
+      <button id="saveBtn">Save</button>
+      <button id="captureBtn" class="accent">Capture Tab</button>
+    </div>
+    <div id="status">Loading…</div>
+    <script src="popup.js"></script>
+  </body>
+</html>

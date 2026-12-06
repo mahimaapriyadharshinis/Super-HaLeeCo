@@ -1,0 +1,42 @@
+[
+  {
+    "id": "AI-01",
+    "track": "quiz-eval",
+    "description": "Single-pass quiz MCQ generation baseline",
+    "datasetSize": 100,
+    "metrics": { "accuracyPct": 86, "errorRatePct": 14, "structuralDefects": 3 },
+    "status": "baseline"
+  },
+  {
+    "id": "AI-02",
+    "track": "quiz-eval",
+    "description": "Structural validator + 2nd-pass independent quiz verifier",
+    "datasetSize": 100,
+    "metrics": { "accuracyPct": 98, "errorRatePct": 2, "repairedCount": 12 },
+    "status": "shipped"
+  },
+  {
+    "id": "ML-01",
+    "track": "retention-ml",
+    "description": "Logistic regression without feature standardization (lr=0.35, epochs=400)",
+    "datasetSize": 240,
+    "metrics": { "accuracy": 0.625, "f1": 0.308, "rocAuc": 0.699, "logLoss": 0.583 },
+    "status": "failed"
+  },
+  {
+    "id": "ML-02",
+    "track": "retention-ml",
+    "description": "Z-score standardized logistic regression (lr=0.25, epochs=1000, l2=0.01)",
+    "datasetSize": 240,
+    "metrics": { "accuracy": 0.688, "f1": 0.444, "rocAuc": 0.741, "logLoss": 0.588 },
+    "status": "shipped"
+  },
+  {
+    "id": "SYS-01",
+    "track": "performance",
+    "description": "Read-through caching with write invalidation on /api/problems",
+    "datasetSize": 229,
+    "metrics": { "beforeRps": 148, "afterRps": 392, "beforeP95Ms": 287, "afterP95Ms": 120 },
+    "status": "shipped"
+  }
+]

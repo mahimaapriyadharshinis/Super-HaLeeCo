@@ -116,10 +116,88 @@ export interface ActivityData {
   longestStreak: number;
 }
 
+export interface AppUser {
+  id: string;
+  username: string;
+  email: string | null;
+  hasExtensionToken?: boolean;
+}
+
 export interface AppConfig {
   aiEnabled: boolean;
   browserLoginSupported?: boolean;
   isolatedStorage?: boolean;
+  multiUserEnabled?: boolean;
+  authRequired?: boolean;
+  storageEngine?: 'postgres' | 'sqlite';
+  queueBackend?: 'bullmq-redis' | 'in-process';
+  user?: AppUser | null;
+}
+
+export interface JobStatus<T = unknown> {
+  id: string;
+  type: string;
+  status: 'queued' | 'active' | 'completed' | 'failed';
+  progress: number;
+  message: string;
+  result: T | null;
+  error: string | null;
+}
+
+export interface MistakePattern {
+  topic: string;
+  errorCategory: string;
+  missed: number;
+  topicTotal: number;
+  missRate: number;
+  summary: string;
+}
+
+export interface MistakeAnalysis {
+  totalReviews: number;
+  totalWrong: number;
+  overallAccuracy: number | null;
+  patterns: MistakePattern[];
+  byCategory: { category: string; count: number }[];
+  byTopic: { topic: string; total: number; wrong: number; accuracy: number }[];
+  hintEvaluation: {
+    withHintTotal: number;
+    withHintAccuracy: number | null;
+    noHintTotal: number;
+    noHintAccuracy: number | null;
+    delta: number | null;
+  };
+}
+
+export interface RetentionMetrics {
+  count: number;
+  accuracy: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  logLoss: number;
+  rocAuc: number;
+}
+
+export interface RetentionModelResponse {
+  model: {
+    trained: boolean;
+    reason?: string;
+    sampleCount: number;
+    trainCount?: number;
+    testCount?: number;
+    metrics?: RetentionMetrics;
+    baselines?: {
+      majority: RetentionMetrics;
+      sm2Heuristic: RetentionMetrics;
+    };
+  };
+  cardPredictions: {
+    slug: string;
+    title: string;
+    difficulty: string;
+    recallProb7d: number | null;
+  }[];
 }
 
 export interface AuthStatus {
@@ -199,8 +277,64 @@ async function isIsolated(): Promise<boolean> {
   return true;
 }
 
+export function resetConfigCache() {
+  configPromise = null;
+}
+
 export function fetchConfig() {
   return getConfig();
+}
+
+export async function authRegister(params: {
+  username: string;
+  email?: string;
+  password: string;
+}) {
+  const res = await fetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(params),
+  }).then((r) => json<{ user: AppUser; token: string }>(r));
+  resetConfigCache();
+  return res;
+}
+
+export async function authLoginAccount(params: { emailOrUsername: string; password: string }) {
+  const res = await fetch('/api/auth/login-account', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(params),
+  }).then((r) => json<{ user: AppUser; token: string }>(r));
+  resetConfigCache();
+  return res;
+}
+
+export async function authLogout() {
+  await fetch('/api/auth/logout', { method: 'POST' });
+  resetConfigCache();
+}
+
+export async function generateExtensionToken() {
+  return fetch('/api/auth/extension-token', { method: 'POST' }).then((r) =>
+    json<{ extensionToken: string }>(r)
+  );
+}
+
+export async function pollJob<T>(
+  jobId: string,
+  onProgress?: (job: JobStatus<T>) => void
+): Promise<T> {
+  while (true) {
+    const job = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`).then((r) =>
+      json<JobStatus<T>>(r)
+    );
+    onProgress?.(job);
+    if (job.status === 'completed') return job.result as T;
+    if (job.status === 'failed') {
+      throw new Error(job.error || 'Background job failed');
+    }
+    await new Promise((r) => setTimeout(r, 600));
+  }
 }
 
 export async function fetchProblems(params: {
@@ -331,7 +465,15 @@ export async function triggerSync(
 
     return { totalAccepted, updated: totalUpdated, skipped: totalSkipped };
   }
-  return fetch('/api/sync', { method: 'POST' }).then((r) => json<SyncSummary>(r));
+  const resp = await fetch('/api/sync', { method: 'POST' }).then((r) =>
+    json<SyncSummary & { jobId?: string }>(r)
+  );
+  if (resp.jobId) {
+    return pollJob<SyncSummary>(resp.jobId, (job) => {
+      onProgress?.({ totalAccepted: 0, updated: job.progress, remaining: 100 - job.progress });
+    });
+  }
+  return resp;
 }
 
 export function searchLeetCode(q: string) {
@@ -429,6 +571,29 @@ export async function fetchAnalysis() {
   return fetch('/api/analysis').then((r) => json<TopicAnalysis>(r));
 }
 
+export async function fetchMistakeAnalysis() {
+  if (await isIsolated()) return null;
+  return fetch('/api/analysis/mistakes').then((r) => json<MistakeAnalysis>(r));
+}
+
+export async function fetchRetentionModel() {
+  if (await isIsolated()) return null;
+  return fetch('/api/ml/retention').then((r) => json<RetentionModelResponse>(r));
+}
+
+export async function fetchSocraticHint(params: {
+  slug?: string;
+  title?: string;
+  topic?: string;
+  question?: string;
+}) {
+  return fetch('/api/hints', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...geminiKeyHeaders() },
+    body: JSON.stringify(params),
+  }).then((r) => json<{ hint: string }>(r));
+}
+
 export async function fetchSmartPick(platform: Platform) {
   if (await isIsolated()) {
     const solved = await getLocalSolvedList();
@@ -477,12 +642,16 @@ export async function fetchDailyQuiz() {
   return fetch('/api/daily/quiz', { headers: geminiKeyHeaders() }).then((r) => json<QuizItem[]>(r));
 }
 
-export async function answerDailyQuiz(slug: string, correct: boolean) {
+export async function answerDailyQuiz(
+  slug: string,
+  correct: boolean,
+  opts?: { hintUsed?: boolean }
+) {
   if (await isIsolated()) return answerLocalDailyQuiz(slug, correct);
   return fetch('/api/daily/quiz/answer', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ slug, correct }),
+    body: JSON.stringify({ slug, correct, hintUsed: !!opts?.hintUsed }),
   }).then((r) => json<DailySet>(r));
 }
 

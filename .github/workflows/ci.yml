@@ -19,6 +19,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Client lint (oxlint)
+        run: npm run lint -w client
+
       - name: Server tests
         run: npm test -w server
 
@@ -27,3 +30,8 @@ jobs:
 
       - name: Client build (type-check + bundle)
         run: npm run build -w client
+
+      - name: AI quiz & retention ML evaluation sanity check
+        run: |
+          node server/src/eval/runQuizEval.js --ci
+          node server/src/eval/runMlEval.js --ci

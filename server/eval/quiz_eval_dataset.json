@@ -1,0 +1,2802 @@
+[
+  {
+    "id": "eval-001",
+    "slug": "two-sum",
+    "topic": "Array / Hash Table",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def two_sum(nums, target):\n  seen = {}\n  for i, x in enumerate(nums):\n    if target - x in seen: return [seen[target - x], i]\n    seen[x] = i",
+    "question": "Why check `target - x in seen` before inserting `seen[x] = i`? [v1]",
+    "options": [
+      "Prevents reusing the same index twice",
+      "Reduces space complexity from O(n) to O(1)",
+      "Forces the input array to stay sorted",
+      "Handles negative numbers cleanly"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why check `target - x in seen` before inserting `seen[x] = i`? [v1]",
+      "options": [
+        "Prevents reusing the same index twice",
+        "Reduces space complexity from O(n) to O(1)",
+        "Forces the input array to stay sorted",
+        "Handles negative numbers cleanly"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-002",
+    "slug": "two-sum",
+    "topic": "Array / Hash Table",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "def two_sum(nums, target):\n  seen = {}\n  for i, x in enumerate(nums):\n    if target - x in seen: return [seen[target - x], i]\n    seen[x] = i",
+    "question": "What is the expected time and space complexity of the hash-map lookup? [v1]",
+    "options": [
+      "O(1) time, O(n) space",
+      "O(n) time, O(n) space",
+      "O(n log n) time, O(1) space",
+      "O(n^2) time, O(1) space"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What is the expected time and space complexity of the hash-map lookup? [v1]",
+      "options": [
+        "O(1) time, O(n) space",
+        "O(n) time, O(n) space",
+        "O(n log n) time, O(1) space",
+        "O(n^2) time, O(1) space"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-003",
+    "slug": "container-with-most-water",
+    "topic": "Two Pointers",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def max_area(h):\n  l, r, best = 0, len(h) - 1, 0\n  while l < r:\n    best = max(best, min(h[l], h[r]) * (r - l))\n    if h[l] < h[r]: l += 1\n    else: r -= 1\n  return best",
+    "question": "Why move the shorter pointer inward instead of the taller one? [v1]",
+    "options": [
+      "Width shrinks so taller wall is needed to beat area",
+      "Moving the taller pointer skips sorted duplicates",
+      "Short pointer guarantees O(log n) iterations",
+      "It avoids integer overflow on wide intervals"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why move the shorter pointer inward instead of the taller one? [v1]",
+      "options": [
+        "Width shrinks so taller wall is needed to beat area",
+        "Moving the taller pointer skips sorted duplicates",
+        "Short pointer guarantees O(log n) iterations",
+        "It avoids integer overflow on wide intervals"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-004",
+    "slug": "container-with-most-water",
+    "topic": "Two Pointers",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def max_area(h):\n  l, r, best = 0, len(h) - 1, 0\n  while l < r:\n    best = max(best, min(h[l], h[r]) * (r - l))\n    if h[l] < h[r]: l += 1\n    else: r -= 1\n  return best",
+    "question": "What happens if all heights are equal in this two-pointer loop? [v1]",
+    "options": [
+      "It misses the maximum outer width pair",
+      "The loop still shrinks width cleanly in O(n) steps",
+      "It terminates early on iteration zero",
+      "It enters an infinite loop when h[l] == h[r]"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What happens if all heights are equal in this two-pointer loop? [v1]",
+      "options": [
+        "It misses the maximum outer width pair",
+        "The loop still shrinks width cleanly in O(n) steps",
+        "It terminates early on iteration zero",
+        "It enters an infinite loop when h[l] == h[r]"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-005",
+    "slug": "longest-substring-without-repeating-characters",
+    "topic": "Sliding Window",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def length_of_longest_substring(s):\n  last, left, ans = {}, 0, 0\n  for right, ch in enumerate(s):\n    if ch in last and last[ch] >= left:\n      left = last[ch] + 1\n    last[ch] = right\n    ans = max(ans, right - left + 1)\n  return ans",
+    "question": "Why check `last[ch] >= left` before updating `left`? [v1]",
+    "options": [
+      "Ignores stale occurrences left of current window",
+      "Ensures ASCII characters map in O(1)",
+      "Resets the map when duplicates appear",
+      "Prevents `right - left + 1` from becoming negative"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why check `last[ch] >= left` before updating `left`? [v1]",
+      "options": [
+        "Ignores stale occurrences left of current window",
+        "Ensures ASCII characters map in O(1)",
+        "Resets the map when duplicates appear",
+        "Prevents `right - left + 1` from becoming negative"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-006",
+    "slug": "longest-substring-without-repeating-characters",
+    "topic": "Sliding Window",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "def length_of_longest_substring(s):\n  last, left, ans = {}, 0, 0\n  for right, ch in enumerate(s):\n    if ch in last and last[ch] >= left:\n      left = last[ch] + 1\n    last[ch] = right\n    ans = max(ans, right - left + 1)\n  return ans",
+    "question": "What is the worst-case space complexity for an alphabet of size k? [v1]",
+    "options": [
+      "O(k^2)",
+      "O(min(n, k))",
+      "O(n^2)",
+      "O(log k)"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What is the worst-case space complexity for an alphabet of size k? [v1]",
+      "options": [
+        "O(k^2)",
+        "O(min(n, k))",
+        "O(n^2)",
+        "O(log k)"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-007",
+    "slug": "search-in-rotated-sorted-array",
+    "topic": "Binary Search",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def search(nums, target):\n  l, r = 0, len(nums) - 1\n  while l <= r:\n    m = (l + r) // 2\n    if nums[m] == target: return m\n    if nums[l] <= nums[m]:\n      if nums[l] <= target < nums[m]: r = m - 1\n      else: l = m + 1\n    else:\n      if nums[m] < target <= nums[r]: l = m + 1\n      else: r = m - 1\n  return -1",
+    "question": "Why use `nums[l] <= nums[m]` rather than strict `<`? [v1]",
+    "options": [
+      "Handles 2-element slices where l == m",
+      "Prevents mid index calculation overflow",
+      "Detects duplicate values in rotated arrays",
+      "Allows early exit when target is absent"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why use `nums[l] <= nums[m]` rather than strict `<`? [v1]",
+      "options": [
+        "Handles 2-element slices where l == m",
+        "Prevents mid index calculation overflow",
+        "Detects duplicate values in rotated arrays",
+        "Allows early exit when target is absent"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-008",
+    "slug": "search-in-rotated-sorted-array",
+    "topic": "Binary Search",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def search(nums, target):\n  l, r = 0, len(nums) - 1\n  while l <= r:\n    m = (l + r) // 2\n    if nums[m] == target: return m\n    if nums[l] <= nums[m]:\n      if nums[l] <= target < nums[m]: r = m - 1\n      else: l = m + 1\n    else:\n      if nums[m] < target <= nums[r]: l = m + 1\n      else: r = m - 1\n  return -1",
+    "question": "What loop invariant holds at each binary search step? [v1]",
+    "options": [
+      "Target is always inside the larger subarray",
+      "At least one half around mid is strictly sorted",
+      "Both halves remain sorted after rotation",
+      "The pivot always sits at index m + 1"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What loop invariant holds at each binary search step? [v1]",
+      "options": [
+        "Target is always inside the larger subarray",
+        "At least one half around mid is strictly sorted",
+        "Both halves remain sorted after rotation",
+        "The pivot always sits at index m + 1"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-009",
+    "slug": "daily-temperatures",
+    "topic": "Stack",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "def daily_temperatures(temps):\n  res, st = [0] * len(temps), []\n  for i, t in enumerate(temps):\n    while st and temps[st[-1]] < t:\n      j = st.pop()\n      res[j] = i - j\n    st.append(i)\n  return res",
+    "question": "Why is the total time complexity O(n) despite the nested while loop? [v1]",
+    "options": [
+      "Each index is pushed and popped at most once",
+      "Stack size is bounded by constant temperature range",
+      "The while loop runs binary search over indices",
+      "Temperatures strictly increase on every iteration"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why is the total time complexity O(n) despite the nested while loop? [v1]",
+      "options": [
+        "Each index is pushed and popped at most once",
+        "Stack size is bounded by constant temperature range",
+        "The while loop runs binary search over indices",
+        "Temperatures strictly increase on every iteration"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-010",
+    "slug": "daily-temperatures",
+    "topic": "Stack",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def daily_temperatures(temps):\n  res, st = [0] * len(temps), []\n  for i, t in enumerate(temps):\n    while st and temps[st[-1]] < t:\n      j = st.pop()\n      res[j] = i - j\n    st.append(i)\n  return res",
+    "question": "What monotonic ordering does `st` preserve from bottom to top? [v1]",
+    "options": [
+      "Alternating warm and cold peaks",
+      "Non-increasing temperatures",
+      "Strictly increasing temperatures",
+      "Sorted day differences"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What monotonic ordering does `st` preserve from bottom to top? [v1]",
+      "options": [
+        "Alternating warm and cold peaks",
+        "Non-increasing temperatures",
+        "Strictly increasing temperatures",
+        "Sorted day differences"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-011",
+    "slug": "linked-list-cycle-ii",
+    "topic": "Linked List",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def detect_cycle(head):\n  slow = fast = head\n  while fast and fast.next:\n    slow, fast = slow.next, fast.next.next\n    if slow is fast:\n      p = head\n      while p is not slow:\n        p, slow = p.next, slow.next\n      return p\n  return None",
+    "question": "What edge case prevents NullPointer errors on a 1-node list? [v1]",
+    "options": [
+      "Checking both `fast` and `fast.next` in the while guard",
+      "Initializing `fast = head.next` before the loop",
+      "Checking `p is not slow` at the start",
+      "Comparing node values instead of object identity"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What edge case prevents NullPointer errors on a 1-node list? [v1]",
+      "options": [
+        "Checking both `fast` and `fast.next` in the while guard",
+        "Initializing `fast = head.next` before the loop",
+        "Checking `p is not slow` at the start",
+        "Comparing node values instead of object identity"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-012",
+    "slug": "linked-list-cycle-ii",
+    "topic": "Linked List",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def detect_cycle(head):\n  slow = fast = head\n  while fast and fast.next:\n    slow, fast = slow.next, fast.next.next\n    if slow is fast:\n      p = head\n      while p is not slow:\n        p, slow = p.next, slow.next\n      return p\n  return None",
+    "question": "Why does resetting `p = head` meet `slow` at the cycle entry? [v1]",
+    "options": [
+      "Slow pointer traverses each cycle edge twice",
+      "Distance head->entry equals remaining steps modulo cycle length",
+      "Fast pointer always stops at the tail node",
+      "Cycle length is always a multiple of two"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "Why does resetting `p = head` meet `slow` at the cycle entry? [v1]",
+      "options": [
+        "Slow pointer traverses each cycle edge twice",
+        "Distance head->entry equals remaining steps modulo cycle length",
+        "Fast pointer always stops at the tail node",
+        "Cycle length is always a multiple of two"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-013",
+    "slug": "balanced-binary-tree",
+    "topic": "Trees",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "def is_balanced(root):\n  def height(node):\n    if not node: return 0\n    lh = height(node.left)\n    if lh == -1: return -1\n    rh = height(node.right)\n    if rh == -1 or abs(lh - rh) > 1: return -1\n    return 1 + max(lh, rh)\n  return height(root) != -1",
+    "question": "Why return `-1` immediately when `lh == -1` instead of checking `node.right`? [v1]",
+    "options": [
+      "Short-circuits unbalanced subtrees for O(n) single pass",
+      "Prevents stack overflow on balanced leaf nodes",
+      "Keeps the height count unsigned across calls",
+      "Ensures BFS level order matches DFS height"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why return `-1` immediately when `lh == -1` instead of checking `node.right`? [v1]",
+      "options": [
+        "Short-circuits unbalanced subtrees for O(n) single pass",
+        "Prevents stack overflow on balanced leaf nodes",
+        "Keeps the height count unsigned across calls",
+        "Ensures BFS level order matches DFS height"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-014",
+    "slug": "balanced-binary-tree",
+    "topic": "Trees",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "def is_balanced(root):\n  def height(node):\n    if not node: return 0\n    lh = height(node.left)\n    if lh == -1: return -1\n    rh = height(node.right)\n    if rh == -1 or abs(lh - rh) > 1: return -1\n    return 1 + max(lh, rh)\n  return height(root) != -1",
+    "question": "What is the auxiliary space complexity on a skewed tree of n nodes? [v1]",
+    "options": [
+      "O(n^2) call frames",
+      "O(n) recursion stack",
+      "O(1) iterative space",
+      "O(log n) height bound"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What is the auxiliary space complexity on a skewed tree of n nodes? [v1]",
+      "options": [
+        "O(n^2) call frames",
+        "O(n) recursion stack",
+        "O(1) iterative space",
+        "O(log n) height bound"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-015",
+    "slug": "course-schedule",
+    "topic": "Graphs",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def can_finish(n, prereq):\n  adj = [[] for _ in range(n)]\n  indeg = [0] * n\n  for a, b in prereq:\n    adj[b].append(a); indeg[a] += 1\n  q = [i for i in range(n) if indeg[i] == 0]\n  seen = 0\n  for u in q:\n    seen += 1\n    for v in adj[u]:\n      indeg[v] -= 1\n      if indeg[v] == 0: q.append(v)\n  return seen == n",
+    "question": "How does Kahn’s algorithm detect a cycle in the prerequisite graph? [v1]",
+    "options": [
+      "Cyclic nodes never reach indegree 0 so `seen < n`",
+      "Indegree values wrap around to negative counts",
+      "Queue size exceeds `n` when cycles exist",
+      "Zero-indegree nodes appear more than once"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "How does Kahn’s algorithm detect a cycle in the prerequisite graph? [v1]",
+      "options": [
+        "Cyclic nodes never reach indegree 0 so `seen < n`",
+        "Indegree values wrap around to negative counts",
+        "Queue size exceeds `n` when cycles exist",
+        "Zero-indegree nodes appear more than once"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-016",
+    "slug": "course-schedule",
+    "topic": "Graphs",
+    "category": "data-structure",
+    "difficulty": "Easy",
+    "code": "def can_finish(n, prereq):\n  adj = [[] for _ in range(n)]\n  indeg = [0] * n\n  for a, b in prereq:\n    adj[b].append(a); indeg[a] += 1\n  q = [i for i in range(n) if indeg[i] == 0]\n  seen = 0\n  for u in q:\n    seen += 1\n    for v in adj[u]:\n      indeg[v] -= 1\n      if indeg[v] == 0: q.append(v)\n  return seen == n",
+    "question": "Which data structure enables O(V + E) topological traversal here? [v1]",
+    "options": [
+      "Sorted edge list with binary search",
+      "Adjacency list plus indegree array and FIFO queue",
+      "Adjacency matrix with priority heap",
+      "Disjoint-set union with path compression only"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "Which data structure enables O(V + E) topological traversal here? [v1]",
+      "options": [
+        "Sorted edge list with binary search",
+        "Adjacency list plus indegree array and FIFO queue",
+        "Adjacency matrix with priority heap",
+        "Disjoint-set union with path compression only"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-017",
+    "slug": "house-robber",
+    "topic": "Dynamic Programming",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def rob(nums):\n  prev2 = prev1 = 0\n  for x in nums:\n    prev2, prev1 = prev1, max(prev1, prev2 + x)\n  return prev1",
+    "question": "What state does `prev1` represent after processing index i? [v1]",
+    "options": [
+      "Max loot from prefix nums[0..i]",
+      "Loot gained only if house i is robbed",
+      "Minimum adjacent sum up to index i",
+      "Max loot excluding both i and i-1"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What state does `prev1` represent after processing index i? [v1]",
+      "options": [
+        "Max loot from prefix nums[0..i]",
+        "Loot gained only if house i is robbed",
+        "Minimum adjacent sum up to index i",
+        "Max loot excluding both i and i-1"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "wrong-answer-key"
+    }
+  },
+  {
+    "id": "eval-018",
+    "slug": "house-robber",
+    "topic": "Dynamic Programming",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def rob(nums):\n  prev2 = prev1 = 0\n  for x in nums:\n    prev2, prev1 = prev1, max(prev1, prev2 + x)\n  return prev1",
+    "question": "What happens when `nums` has length 0 or negative/zero elements? [v1]",
+    "options": [
+      "Space rises from O(1) to O(n)",
+      "Empty input returns 0 cleanly from base initialization",
+      "Negative values cause an index out-of-bounds crash",
+      "Single element input skips the loop completely"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What happens when `nums` has length 0 or negative/zero elements? [v1]",
+      "options": [
+        "Space rises from O(1) to O(n)",
+        "Empty input returns 0 cleanly from base initialization",
+        "Negative values cause an index out-of-bounds crash",
+        "Single element input skips the loop completely"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-019",
+    "slug": "k-closest-points-to-origin",
+    "topic": "Heap (Priority Queue)",
+    "category": "data-structure",
+    "difficulty": "Easy",
+    "code": "import heapq\ndef k_closest(pts, k):\n  h = []\n  for x, y in pts:\n    d = -(x*x + y*y)\n    if len(h) < k: heapq.heappush(h, (d, x, y))\n    elif d > h[0][0]: heapq.heapreplace(h, (d, x, y))\n  return [[x, y] for _, x, y in h]",
+    "question": "Why negate the squared distance when using Python’s min-heap `heapq`? [v1]",
+    "options": [
+      "Simulates a max-heap of size k to evict farthest point",
+      "Avoids square-root precision loss on odd integers",
+      "Forces ties to sort lexicographically by x",
+      "Turns heap push from O(log k) into O(1)"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why negate the squared distance when using Python’s min-heap `heapq`? [v1]",
+      "options": [
+        "Simulates a max-heap of size k to evict farthest point",
+        "Avoids square-root precision loss on odd integers",
+        "Forces ties to sort lexicographically by x",
+        "Turns heap push from O(log k) into O(1)"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-020",
+    "slug": "k-closest-points-to-origin",
+    "topic": "Heap (Priority Queue)",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "import heapq\ndef k_closest(pts, k):\n  h = []\n  for x, y in pts:\n    d = -(x*x + y*y)\n    if len(h) < k: heapq.heappush(h, (d, x, y))\n    elif d > h[0][0]: heapq.heapreplace(h, (d, x, y))\n  return [[x, y] for _, x, y in h]",
+    "question": "What is the overall time complexity for n points and threshold k? [v1]",
+    "options": [
+      "O(n * k)",
+      "O(n log k)",
+      "O(n log n)",
+      "O(k log n)"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What is the overall time complexity for n points and threshold k? [v1]",
+      "options": [
+        "O(n * k)",
+        "O(n log k)",
+        "O(n log n)",
+        "O(k log n)"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-021",
+    "slug": "two-sum",
+    "topic": "Array / Hash Table",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def two_sum(nums, target):\n  seen = {}\n  for i, x in enumerate(nums):\n    if target - x in seen: return [seen[target - x], i]\n    seen[x] = i",
+    "question": "Why check `target - x in seen` before inserting `seen[x] = i`? [v2]",
+    "options": [
+      "Handles negative numbers cleanly",
+      "Prevents reusing the same index twice",
+      "Reduces space complexity from O(n) to O(1)",
+      "Forces the input array to stay sorted"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "Why check `target - x in seen` before inserting `seen[x] = i`? [v2]",
+      "options": [
+        "Handles negative numbers cleanly",
+        "Prevents reusing the same index twice",
+        "Reduces space complexity from O(n) to O(1)",
+        "Forces the input array to stay sorted"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-022",
+    "slug": "two-sum",
+    "topic": "Array / Hash Table",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "def two_sum(nums, target):\n  seen = {}\n  for i, x in enumerate(nums):\n    if target - x in seen: return [seen[target - x], i]\n    seen[x] = i",
+    "question": "What is the expected time and space complexity of the hash-map lookup? [v2]",
+    "options": [
+      "O(n^2) time, O(1) space",
+      "O(1) time, O(n) space",
+      "O(n) time, O(n) space",
+      "O(n log n) time, O(1) space"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "What is the expected time and space complexity of the hash-map lookup? [v2]",
+      "options": [
+        "O(n^2) time, O(1) space",
+        "O(1) time, O(n) space",
+        "O(n) time, O(n) space",
+        "O(n log n) time, O(1) space"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-023",
+    "slug": "container-with-most-water",
+    "topic": "Two Pointers",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def max_area(h):\n  l, r, best = 0, len(h) - 1, 0\n  while l < r:\n    best = max(best, min(h[l], h[r]) * (r - l))\n    if h[l] < h[r]: l += 1\n    else: r -= 1\n  return best",
+    "question": "Why move the shorter pointer inward instead of the taller one? [v2]",
+    "options": [
+      "It avoids integer overflow on wide intervals",
+      "Width shrinks so taller wall is needed to beat area",
+      "Moving the taller pointer skips sorted duplicates",
+      "Short pointer guarantees O(log n) iterations"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "Why move the shorter pointer inward instead of the taller one? [v2]",
+      "options": [
+        "It avoids integer overflow on wide intervals",
+        "Width shrinks so taller wall is needed to beat area",
+        "Moving the taller pointer skips sorted duplicates",
+        "Short pointer guarantees O(log n) iterations"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "wrong-answer-key"
+    }
+  },
+  {
+    "id": "eval-024",
+    "slug": "container-with-most-water",
+    "topic": "Two Pointers",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def max_area(h):\n  l, r, best = 0, len(h) - 1, 0\n  while l < r:\n    best = max(best, min(h[l], h[r]) * (r - l))\n    if h[l] < h[r]: l += 1\n    else: r -= 1\n  return best",
+    "question": "What happens if all heights are equal in this two-pointer loop? [v2]",
+    "options": [
+      "It enters an infinite loop when h[l] == h[r]",
+      "It misses the maximum outer width pair",
+      "The loop still shrinks width cleanly in O(n) steps",
+      "It terminates early on iteration zero"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "What happens if all heights are equal in this two-pointer loop? [v2]",
+      "options": [
+        "It enters an infinite loop when h[l] == h[r]",
+        "It misses the maximum outer width pair",
+        "The loop still shrinks width cleanly in O(n) steps",
+        "It terminates early on iteration zero"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-025",
+    "slug": "longest-substring-without-repeating-characters",
+    "topic": "Sliding Window",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def length_of_longest_substring(s):\n  last, left, ans = {}, 0, 0\n  for right, ch in enumerate(s):\n    if ch in last and last[ch] >= left:\n      left = last[ch] + 1\n    last[ch] = right\n    ans = max(ans, right - left + 1)\n  return ans",
+    "question": "Why check `last[ch] >= left` before updating `left`? [v2]",
+    "options": [
+      "Prevents `right - left + 1` from becoming negative",
+      "Ignores stale occurrences left of current window",
+      "Ensures ASCII characters map in O(1)",
+      "Resets the map when duplicates appear"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "Why check `last[ch] >= left` before updating `left`? [v2]",
+      "options": [
+        "Prevents `right - left + 1` from becoming negative",
+        "Ignores stale occurrences left of current window",
+        "Ensures ASCII characters map in O(1)",
+        "Resets the map when duplicates appear"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-026",
+    "slug": "longest-substring-without-repeating-characters",
+    "topic": "Sliding Window",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "def length_of_longest_substring(s):\n  last, left, ans = {}, 0, 0\n  for right, ch in enumerate(s):\n    if ch in last and last[ch] >= left:\n      left = last[ch] + 1\n    last[ch] = right\n    ans = max(ans, right - left + 1)\n  return ans",
+    "question": "What is the worst-case space complexity for an alphabet of size k? [v2]",
+    "options": [
+      "O(log k)",
+      "O(k^2)",
+      "O(min(n, k))",
+      "O(n^2)"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "What is the worst-case space complexity for an alphabet of size k? [v2]",
+      "options": [
+        "O(log k)",
+        "O(k^2)",
+        "O(min(n, k))",
+        "O(n^2)"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-027",
+    "slug": "search-in-rotated-sorted-array",
+    "topic": "Binary Search",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def search(nums, target):\n  l, r = 0, len(nums) - 1\n  while l <= r:\n    m = (l + r) // 2\n    if nums[m] == target: return m\n    if nums[l] <= nums[m]:\n      if nums[l] <= target < nums[m]: r = m - 1\n      else: l = m + 1\n    else:\n      if nums[m] < target <= nums[r]: l = m + 1\n      else: r = m - 1\n  return -1",
+    "question": "Why use `nums[l] <= nums[m]` rather than strict `<`? [v2]",
+    "options": [
+      "Allows early exit when target is absent",
+      "Handles 2-element slices where l == m",
+      "Prevents mid index calculation overflow",
+      "Detects duplicate values in rotated arrays"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "Why use `nums[l] <= nums[m]` rather than strict `<`? [v2]",
+      "options": [
+        "Allows early exit when target is absent",
+        "Handles 2-element slices where l == m",
+        "Prevents mid index calculation overflow",
+        "Detects duplicate values in rotated arrays"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-028",
+    "slug": "search-in-rotated-sorted-array",
+    "topic": "Binary Search",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def search(nums, target):\n  l, r = 0, len(nums) - 1\n  while l <= r:\n    m = (l + r) // 2\n    if nums[m] == target: return m\n    if nums[l] <= nums[m]:\n      if nums[l] <= target < nums[m]: r = m - 1\n      else: l = m + 1\n    else:\n      if nums[m] < target <= nums[r]: l = m + 1\n      else: r = m - 1\n  return -1",
+    "question": "What loop invariant holds at each binary search step? [v2]",
+    "options": [
+      "The pivot always sits at index m + 1",
+      "Target is always inside the larger subarray",
+      "At least one half around mid is strictly sorted",
+      "Both halves remain sorted after rotation"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "What loop invariant holds at each binary search step? [v2]",
+      "options": [
+        "The pivot always sits at index m + 1",
+        "Target is always inside the larger subarray",
+        "At least one half around mid is strictly sorted",
+        "Both halves remain sorted after rotation"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-029",
+    "slug": "daily-temperatures",
+    "topic": "Stack",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "def daily_temperatures(temps):\n  res, st = [0] * len(temps), []\n  for i, t in enumerate(temps):\n    while st and temps[st[-1]] < t:\n      j = st.pop()\n      res[j] = i - j\n    st.append(i)\n  return res",
+    "question": "Why is the total time complexity O(n) despite the nested while loop? [v2]",
+    "options": [
+      "Temperatures strictly increase on every iteration",
+      "Each index is pushed and popped at most once",
+      "Stack size is bounded by constant temperature range",
+      "The while loop runs binary search over indices"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "Why is the total time complexity O(n) despite the nested while loop? [v2]",
+      "options": [
+        "Temperatures strictly increase on every iteration",
+        "Each index is pushed and popped at most once",
+        "Stack size is bounded by constant temperature range",
+        "Each index is pushed and popped at most once"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "duplicate-option"
+    }
+  },
+  {
+    "id": "eval-030",
+    "slug": "daily-temperatures",
+    "topic": "Stack",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def daily_temperatures(temps):\n  res, st = [0] * len(temps), []\n  for i, t in enumerate(temps):\n    while st and temps[st[-1]] < t:\n      j = st.pop()\n      res[j] = i - j\n    st.append(i)\n  return res",
+    "question": "What monotonic ordering does `st` preserve from bottom to top? [v2]",
+    "options": [
+      "Sorted day differences",
+      "Alternating warm and cold peaks",
+      "Non-increasing temperatures",
+      "Strictly increasing temperatures"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "What monotonic ordering does `st` preserve from bottom to top? [v2]",
+      "options": [
+        "Sorted day differences",
+        "Alternating warm and cold peaks",
+        "Non-increasing temperatures",
+        "Strictly increasing temperatures"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-031",
+    "slug": "linked-list-cycle-ii",
+    "topic": "Linked List",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def detect_cycle(head):\n  slow = fast = head\n  while fast and fast.next:\n    slow, fast = slow.next, fast.next.next\n    if slow is fast:\n      p = head\n      while p is not slow:\n        p, slow = p.next, slow.next\n      return p\n  return None",
+    "question": "What edge case prevents NullPointer errors on a 1-node list? [v2]",
+    "options": [
+      "Comparing node values instead of object identity",
+      "Checking both `fast` and `fast.next` in the while guard",
+      "Initializing `fast = head.next` before the loop",
+      "Checking `p is not slow` at the start"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What edge case prevents NullPointer errors on a 1-node list? [v2]",
+      "options": [
+        "Comparing node values instead of object identity",
+        "Checking both `fast` and `fast.next` in the while guard",
+        "Initializing `fast = head.next` before the loop",
+        "Checking `p is not slow` at the start"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-032",
+    "slug": "linked-list-cycle-ii",
+    "topic": "Linked List",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def detect_cycle(head):\n  slow = fast = head\n  while fast and fast.next:\n    slow, fast = slow.next, fast.next.next\n    if slow is fast:\n      p = head\n      while p is not slow:\n        p, slow = p.next, slow.next\n      return p\n  return None",
+    "question": "Why does resetting `p = head` meet `slow` at the cycle entry? [v2]",
+    "options": [
+      "Cycle length is always a multiple of two",
+      "Slow pointer traverses each cycle edge twice",
+      "Distance head->entry equals remaining steps modulo cycle length",
+      "Fast pointer always stops at the tail node"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "Why does resetting `p = head` meet `slow` at the cycle entry? [v2]",
+      "options": [
+        "Cycle length is always a multiple of two",
+        "Slow pointer traverses each cycle edge twice",
+        "Distance head->entry equals remaining steps modulo cycle length",
+        "Fast pointer always stops at the tail node"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-033",
+    "slug": "balanced-binary-tree",
+    "topic": "Trees",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "def is_balanced(root):\n  def height(node):\n    if not node: return 0\n    lh = height(node.left)\n    if lh == -1: return -1\n    rh = height(node.right)\n    if rh == -1 or abs(lh - rh) > 1: return -1\n    return 1 + max(lh, rh)\n  return height(root) != -1",
+    "question": "Why return `-1` immediately when `lh == -1` instead of checking `node.right`? [v2]",
+    "options": [
+      "Ensures BFS level order matches DFS height",
+      "Short-circuits unbalanced subtrees for O(n) single pass",
+      "Prevents stack overflow on balanced leaf nodes",
+      "Keeps the height count unsigned across calls"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "Why return `-1` immediately when `lh == -1` instead of checking `node.right`? [v2]",
+      "options": [
+        "Ensures BFS level order matches DFS height",
+        "Short-circuits unbalanced subtrees for O(n) single pass",
+        "Prevents stack overflow on balanced leaf nodes",
+        "Keeps the height count unsigned across calls"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-034",
+    "slug": "balanced-binary-tree",
+    "topic": "Trees",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "def is_balanced(root):\n  def height(node):\n    if not node: return 0\n    lh = height(node.left)\n    if lh == -1: return -1\n    rh = height(node.right)\n    if rh == -1 or abs(lh - rh) > 1: return -1\n    return 1 + max(lh, rh)\n  return height(root) != -1",
+    "question": "What is the auxiliary space complexity on a skewed tree of n nodes? [v2]",
+    "options": [
+      "O(log n) height bound",
+      "O(n^2) call frames",
+      "O(n) recursion stack",
+      "O(1) iterative space"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "What is the auxiliary space complexity on a skewed tree of n nodes? [v2]",
+      "options": [
+        "O(log n) height bound",
+        "O(n^2) call frames",
+        "O(n) recursion stack",
+        "O(1) iterative space"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "wrong-answer-key"
+    }
+  },
+  {
+    "id": "eval-035",
+    "slug": "course-schedule",
+    "topic": "Graphs",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def can_finish(n, prereq):\n  adj = [[] for _ in range(n)]\n  indeg = [0] * n\n  for a, b in prereq:\n    adj[b].append(a); indeg[a] += 1\n  q = [i for i in range(n) if indeg[i] == 0]\n  seen = 0\n  for u in q:\n    seen += 1\n    for v in adj[u]:\n      indeg[v] -= 1\n      if indeg[v] == 0: q.append(v)\n  return seen == n",
+    "question": "How does Kahn’s algorithm detect a cycle in the prerequisite graph? [v2]",
+    "options": [
+      "Zero-indegree nodes appear more than once",
+      "Cyclic nodes never reach indegree 0 so `seen < n`",
+      "Indegree values wrap around to negative counts",
+      "Queue size exceeds `n` when cycles exist"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "How does Kahn’s algorithm detect a cycle in the prerequisite graph? [v2]",
+      "options": [
+        "Zero-indegree nodes appear more than once",
+        "Cyclic nodes never reach indegree 0 so `seen < n`",
+        "Indegree values wrap around to negative counts",
+        "Queue size exceeds `n` when cycles exist"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-036",
+    "slug": "course-schedule",
+    "topic": "Graphs",
+    "category": "data-structure",
+    "difficulty": "Medium",
+    "code": "def can_finish(n, prereq):\n  adj = [[] for _ in range(n)]\n  indeg = [0] * n\n  for a, b in prereq:\n    adj[b].append(a); indeg[a] += 1\n  q = [i for i in range(n) if indeg[i] == 0]\n  seen = 0\n  for u in q:\n    seen += 1\n    for v in adj[u]:\n      indeg[v] -= 1\n      if indeg[v] == 0: q.append(v)\n  return seen == n",
+    "question": "Which data structure enables O(V + E) topological traversal here? [v2]",
+    "options": [
+      "Disjoint-set union with path compression only",
+      "Sorted edge list with binary search",
+      "Adjacency list plus indegree array and FIFO queue",
+      "Adjacency matrix with priority heap"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "Which data structure enables O(V + E) topological traversal here? [v2]",
+      "options": [
+        "Disjoint-set union with path compression only",
+        "Sorted edge list with binary search",
+        "Adjacency list plus indegree array and FIFO queue",
+        "Adjacency matrix with priority heap"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-037",
+    "slug": "house-robber",
+    "topic": "Dynamic Programming",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def rob(nums):\n  prev2 = prev1 = 0\n  for x in nums:\n    prev2, prev1 = prev1, max(prev1, prev2 + x)\n  return prev1",
+    "question": "What state does `prev1` represent after processing index i? [v2]",
+    "options": [
+      "Max loot excluding both i and i-1",
+      "Max loot from prefix nums[0..i]",
+      "Loot gained only if house i is robbed",
+      "Minimum adjacent sum up to index i"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What state does `prev1` represent after processing index i? [v2]",
+      "options": [
+        "Max loot excluding both i and i-1",
+        "Max loot from prefix nums[0..i]",
+        "Loot gained only if house i is robbed",
+        "Minimum adjacent sum up to index i"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-038",
+    "slug": "house-robber",
+    "topic": "Dynamic Programming",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def rob(nums):\n  prev2 = prev1 = 0\n  for x in nums:\n    prev2, prev1 = prev1, max(prev1, prev2 + x)\n  return prev1",
+    "question": "What happens when `nums` has length 0 or negative/zero elements? [v2]",
+    "options": [
+      "Single element input skips the loop completely",
+      "Space rises from O(1) to O(n)",
+      "Empty input returns 0 cleanly from base initialization",
+      "Negative values cause an index out-of-bounds crash"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "What happens when `nums` has length 0 or negative/zero elements? [v2]",
+      "options": [
+        "Single element input skips the loop completely",
+        "Space rises from O(1) to O(n)",
+        "Empty input returns 0 cleanly from base initialization",
+        "Negative values cause an index out-of-bounds crash"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-039",
+    "slug": "k-closest-points-to-origin",
+    "topic": "Heap (Priority Queue)",
+    "category": "data-structure",
+    "difficulty": "Medium",
+    "code": "import heapq\ndef k_closest(pts, k):\n  h = []\n  for x, y in pts:\n    d = -(x*x + y*y)\n    if len(h) < k: heapq.heappush(h, (d, x, y))\n    elif d > h[0][0]: heapq.heapreplace(h, (d, x, y))\n  return [[x, y] for _, x, y in h]",
+    "question": "Why negate the squared distance when using Python’s min-heap `heapq`? [v2]",
+    "options": [
+      "Turns heap push from O(log k) into O(1)",
+      "Simulates a max-heap of size k to evict farthest point",
+      "Avoids square-root precision loss on odd integers",
+      "Forces ties to sort lexicographically by x"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "Why negate the squared distance when using Python’s min-heap `heapq`? [v2]",
+      "options": [
+        "Turns heap push from O(log k) into O(1)",
+        "Simulates a max-heap of size k to evict farthest point",
+        "Avoids square-root precision loss on odd integers",
+        "Forces ties to sort lexicographically by x"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-040",
+    "slug": "k-closest-points-to-origin",
+    "topic": "Heap (Priority Queue)",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "import heapq\ndef k_closest(pts, k):\n  h = []\n  for x, y in pts:\n    d = -(x*x + y*y)\n    if len(h) < k: heapq.heappush(h, (d, x, y))\n    elif d > h[0][0]: heapq.heapreplace(h, (d, x, y))\n  return [[x, y] for _, x, y in h]",
+    "question": "What is the overall time complexity for n points and threshold k? [v2]",
+    "options": [
+      "O(k log n)",
+      "O(n * k)",
+      "O(n log k)",
+      "O(n log n)"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "What is the overall time complexity for n points and threshold k? [v2]",
+      "options": [
+        "O(k log n)",
+        "O(n * k)",
+        "O(n log k)",
+        "O(n log n)"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-041",
+    "slug": "two-sum",
+    "topic": "Array / Hash Table",
+    "category": "edge-cases",
+    "difficulty": "Hard",
+    "code": "def two_sum(nums, target):\n  seen = {}\n  for i, x in enumerate(nums):\n    if target - x in seen: return [seen[target - x], i]\n    seen[x] = i",
+    "question": "Why check `target - x in seen` before inserting `seen[x] = i`? [v3]",
+    "options": [
+      "Forces the input array to stay sorted",
+      "Handles negative numbers cleanly",
+      "Prevents reusing the same index twice",
+      "Reduces space complexity from O(n) to O(1)"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "Why check `target - x in seen` before inserting `seen[x] = i`? [v3]",
+      "options": [
+        "Forces the input array to stay sorted",
+        "Handles negative numbers cleanly",
+        "Prevents reusing the same index twice",
+        "Reduces space complexity from O(n) to O(1)"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-042",
+    "slug": "two-sum",
+    "topic": "Array / Hash Table",
+    "category": "complexity",
+    "difficulty": "Hard",
+    "code": "def two_sum(nums, target):\n  seen = {}\n  for i, x in enumerate(nums):\n    if target - x in seen: return [seen[target - x], i]\n    seen[x] = i",
+    "question": "What is the expected time and space complexity of the hash-map lookup? [v3]",
+    "options": [
+      "O(n log n) time, O(1) space",
+      "O(n^2) time, O(1) space",
+      "O(1) time, O(n) space",
+      "O(n) time, O(n) space"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "What is the expected time and space complexity of the hash-map lookup? [v3]",
+      "options": [
+        "O(n log n) time, O(1) space",
+        "O(n^2) time, O(1) space",
+        "O(1) time, O(n) space",
+        "O(n) time, O(n) space"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-043",
+    "slug": "container-with-most-water",
+    "topic": "Two Pointers",
+    "category": "invariant-logic",
+    "difficulty": "Hard",
+    "code": "def max_area(h):\n  l, r, best = 0, len(h) - 1, 0\n  while l < r:\n    best = max(best, min(h[l], h[r]) * (r - l))\n    if h[l] < h[r]: l += 1\n    else: r -= 1\n  return best",
+    "question": "Why move the shorter pointer inward instead of the taller one? [v3]",
+    "options": [
+      "Short pointer guarantees O(log n) iterations",
+      "It avoids integer overflow on wide intervals",
+      "Width shrinks so taller wall is needed to beat area",
+      "Moving the taller pointer skips sorted duplicates"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "Why move the shorter pointer inward instead of the taller one? [v3]",
+      "options": [
+        "Short pointer guarantees O(log n) iterations",
+        "It avoids integer overflow on wide intervals",
+        "Width shrinks so taller wall is needed to beat area",
+        "Moving the taller pointer skips sorted duplicates"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-044",
+    "slug": "container-with-most-water",
+    "topic": "Two Pointers",
+    "category": "edge-cases",
+    "difficulty": "Hard",
+    "code": "def max_area(h):\n  l, r, best = 0, len(h) - 1, 0\n  while l < r:\n    best = max(best, min(h[l], h[r]) * (r - l))\n    if h[l] < h[r]: l += 1\n    else: r -= 1\n  return best",
+    "question": "What happens if all heights are equal in this two-pointer loop? [v3]",
+    "options": [
+      "It terminates early on iteration zero",
+      "It enters an infinite loop when h[l] == h[r]",
+      "It misses the maximum outer width pair",
+      "The loop still shrinks width cleanly in O(n) steps"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "What happens if all heights are equal in this two-pointer loop? [v3]",
+      "options": [
+        "It terminates early on iteration zero",
+        "It enters an infinite loop when h[l] == h[r]",
+        "It misses the maximum outer width pair",
+        "The loop still shrinks width cleanly in O(n) steps"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-045",
+    "slug": "longest-substring-without-repeating-characters",
+    "topic": "Sliding Window",
+    "category": "edge-cases",
+    "difficulty": "Hard",
+    "code": "def length_of_longest_substring(s):\n  last, left, ans = {}, 0, 0\n  for right, ch in enumerate(s):\n    if ch in last and last[ch] >= left:\n      left = last[ch] + 1\n    last[ch] = right\n    ans = max(ans, right - left + 1)\n  return ans",
+    "question": "Why check `last[ch] >= left` before updating `left`? [v3]",
+    "options": [
+      "Resets the map when duplicates appear",
+      "Prevents `right - left + 1` from becoming negative",
+      "Ignores stale occurrences left of current window",
+      "Ensures ASCII characters map in O(1)"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "Why check `last[ch] >= left` before updating `left`? [v3]",
+      "options": [
+        "Resets the map when duplicates appear",
+        "Prevents `right - left + 1` from becoming negative",
+        "Ignores stale occurrences left of current window",
+        "Ensures ASCII characters map in O(1)"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-046",
+    "slug": "longest-substring-without-repeating-characters",
+    "topic": "Sliding Window",
+    "category": "complexity",
+    "difficulty": "Hard",
+    "code": "def length_of_longest_substring(s):\n  last, left, ans = {}, 0, 0\n  for right, ch in enumerate(s):\n    if ch in last and last[ch] >= left:\n      left = last[ch] + 1\n    last[ch] = right\n    ans = max(ans, right - left + 1)\n  return ans",
+    "question": "What is the worst-case space complexity for an alphabet of size k? [v3]",
+    "options": [
+      "O(n^2)",
+      "O(log k)",
+      "O(k^2)",
+      "O(min(n, k))"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "What is the worst-case space complexity for an alphabet of size k? [v3]",
+      "options": [
+        "O(n^2)",
+        "O(log k)",
+        "O(k^2)",
+        "O(min(n, k))"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "wrong-answer-key"
+    }
+  },
+  {
+    "id": "eval-047",
+    "slug": "search-in-rotated-sorted-array",
+    "topic": "Binary Search",
+    "category": "edge-cases",
+    "difficulty": "Hard",
+    "code": "def search(nums, target):\n  l, r = 0, len(nums) - 1\n  while l <= r:\n    m = (l + r) // 2\n    if nums[m] == target: return m\n    if nums[l] <= nums[m]:\n      if nums[l] <= target < nums[m]: r = m - 1\n      else: l = m + 1\n    else:\n      if nums[m] < target <= nums[r]: l = m + 1\n      else: r = m - 1\n  return -1",
+    "question": "Why use `nums[l] <= nums[m]` rather than strict `<`? [v3]",
+    "options": [
+      "Detects duplicate values in rotated arrays",
+      "Allows early exit when target is absent",
+      "Handles 2-element slices where l == m",
+      "Prevents mid index calculation overflow"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "Why use `nums[l] <= nums[m]` rather than strict `<`? [v3]",
+      "options": [
+        "Detects duplicate values in rotated arrays",
+        "Allows early exit when target is absent",
+        "Handles 2-element slices where l == m",
+        "Prevents mid index calculation overflow"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-048",
+    "slug": "search-in-rotated-sorted-array",
+    "topic": "Binary Search",
+    "category": "invariant-logic",
+    "difficulty": "Hard",
+    "code": "def search(nums, target):\n  l, r = 0, len(nums) - 1\n  while l <= r:\n    m = (l + r) // 2\n    if nums[m] == target: return m\n    if nums[l] <= nums[m]:\n      if nums[l] <= target < nums[m]: r = m - 1\n      else: l = m + 1\n    else:\n      if nums[m] < target <= nums[r]: l = m + 1\n      else: r = m - 1\n  return -1",
+    "question": "What loop invariant holds at each binary search step? [v3]",
+    "options": [
+      "Both halves remain sorted after rotation",
+      "The pivot always sits at index m + 1",
+      "Target is always inside the larger subarray",
+      "At least one half around mid is strictly sorted"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "What loop invariant holds at each binary search step? [v3]",
+      "options": [
+        "Both halves remain sorted after rotation",
+        "The pivot always sits at index m + 1",
+        "Target is always inside the larger subarray",
+        "At least one half around mid is strictly sorted"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-049",
+    "slug": "daily-temperatures",
+    "topic": "Stack",
+    "category": "complexity",
+    "difficulty": "Hard",
+    "code": "def daily_temperatures(temps):\n  res, st = [0] * len(temps), []\n  for i, t in enumerate(temps):\n    while st and temps[st[-1]] < t:\n      j = st.pop()\n      res[j] = i - j\n    st.append(i)\n  return res",
+    "question": "Why is the total time complexity O(n) despite the nested while loop? [v3]",
+    "options": [
+      "The while loop runs binary search over indices",
+      "Temperatures strictly increase on every iteration",
+      "Each index is pushed and popped at most once",
+      "Stack size is bounded by constant temperature range"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "Why is the total time complexity O(n) despite the nested while loop? [v3]",
+      "options": [
+        "The while loop runs binary search over indices",
+        "Temperatures strictly increase on every iteration",
+        "Each index is pushed and popped at most once",
+        "Stack size is bounded by constant temperature range"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-050",
+    "slug": "daily-temperatures",
+    "topic": "Stack",
+    "category": "invariant-logic",
+    "difficulty": "Hard",
+    "code": "def daily_temperatures(temps):\n  res, st = [0] * len(temps), []\n  for i, t in enumerate(temps):\n    while st and temps[st[-1]] < t:\n      j = st.pop()\n      res[j] = i - j\n    st.append(i)\n  return res",
+    "question": "What monotonic ordering does `st` preserve from bottom to top? [v3]",
+    "options": [
+      "Strictly increasing temperatures",
+      "Sorted day differences",
+      "Alternating warm and cold peaks",
+      "Non-increasing temperatures"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "What monotonic ordering does `st` preserve from bottom to top? [v3]",
+      "options": [
+        "Strictly increasing temperatures",
+        "Sorted day differences",
+        "Alternating warm and cold peaks",
+        "Non-increasing temperatures"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "subtle-hallucination"
+    }
+  },
+  {
+    "id": "eval-051",
+    "slug": "linked-list-cycle-ii",
+    "topic": "Linked List",
+    "category": "edge-cases",
+    "difficulty": "Hard",
+    "code": "def detect_cycle(head):\n  slow = fast = head\n  while fast and fast.next:\n    slow, fast = slow.next, fast.next.next\n    if slow is fast:\n      p = head\n      while p is not slow:\n        p, slow = p.next, slow.next\n      return p\n  return None",
+    "question": "What edge case prevents NullPointer errors on a 1-node list? [v3]",
+    "options": [
+      "Checking `p is not slow` at the start",
+      "Comparing node values instead of object identity",
+      "Checking both `fast` and `fast.next` in the while guard",
+      "Initializing `fast = head.next` before the loop"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "What edge case prevents NullPointer errors on a 1-node list? [v3]",
+      "options": [
+        "Checking `p is not slow` at the start",
+        "Comparing node values instead of object identity",
+        "Checking both `fast` and `fast.next` in the while guard",
+        "Initializing `fast = head.next` before the loop"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "wrong-answer-key"
+    }
+  },
+  {
+    "id": "eval-052",
+    "slug": "linked-list-cycle-ii",
+    "topic": "Linked List",
+    "category": "invariant-logic",
+    "difficulty": "Hard",
+    "code": "def detect_cycle(head):\n  slow = fast = head\n  while fast and fast.next:\n    slow, fast = slow.next, fast.next.next\n    if slow is fast:\n      p = head\n      while p is not slow:\n        p, slow = p.next, slow.next\n      return p\n  return None",
+    "question": "Why does resetting `p = head` meet `slow` at the cycle entry? [v3]",
+    "options": [
+      "Fast pointer always stops at the tail node",
+      "Cycle length is always a multiple of two",
+      "Slow pointer traverses each cycle edge twice",
+      "Distance head->entry equals remaining steps modulo cycle length"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "Why does resetting `p = head` meet `slow` at the cycle entry? [v3]",
+      "options": [
+        "Fast pointer always stops at the tail node",
+        "Cycle length is always a multiple of two",
+        "Slow pointer traverses each cycle edge twice",
+        "Distance head->entry equals remaining steps modulo cycle length"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-053",
+    "slug": "balanced-binary-tree",
+    "topic": "Trees",
+    "category": "complexity",
+    "difficulty": "Hard",
+    "code": "def is_balanced(root):\n  def height(node):\n    if not node: return 0\n    lh = height(node.left)\n    if lh == -1: return -1\n    rh = height(node.right)\n    if rh == -1 or abs(lh - rh) > 1: return -1\n    return 1 + max(lh, rh)\n  return height(root) != -1",
+    "question": "Why return `-1` immediately when `lh == -1` instead of checking `node.right`? [v3]",
+    "options": [
+      "Keeps the height count unsigned across calls",
+      "Ensures BFS level order matches DFS height",
+      "Short-circuits unbalanced subtrees for O(n) single pass",
+      "Prevents stack overflow on balanced leaf nodes"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "Why return `-1` immediately when `lh == -1` instead of checking `node.right`? [v3]",
+      "options": [
+        "Keeps the height count unsigned across calls",
+        "Ensures BFS level order matches DFS height",
+        "Short-circuits unbalanced subtrees for O(n) single pass",
+        "Prevents stack overflow on balanced leaf nodes"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-054",
+    "slug": "balanced-binary-tree",
+    "topic": "Trees",
+    "category": "complexity",
+    "difficulty": "Hard",
+    "code": "def is_balanced(root):\n  def height(node):\n    if not node: return 0\n    lh = height(node.left)\n    if lh == -1: return -1\n    rh = height(node.right)\n    if rh == -1 or abs(lh - rh) > 1: return -1\n    return 1 + max(lh, rh)\n  return height(root) != -1",
+    "question": "What is the auxiliary space complexity on a skewed tree of n nodes? [v3]",
+    "options": [
+      "O(1) iterative space",
+      "O(log n) height bound",
+      "O(n^2) call frames",
+      "O(n) recursion stack"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "What is the auxiliary space complexity on a skewed tree of n nodes? [v3]",
+      "options": [
+        "O(1) iterative space",
+        "O(log n) height bound",
+        "O(n^2) call frames",
+        "O(n) recursion stack"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-055",
+    "slug": "course-schedule",
+    "topic": "Graphs",
+    "category": "invariant-logic",
+    "difficulty": "Hard",
+    "code": "def can_finish(n, prereq):\n  adj = [[] for _ in range(n)]\n  indeg = [0] * n\n  for a, b in prereq:\n    adj[b].append(a); indeg[a] += 1\n  q = [i for i in range(n) if indeg[i] == 0]\n  seen = 0\n  for u in q:\n    seen += 1\n    for v in adj[u]:\n      indeg[v] -= 1\n      if indeg[v] == 0: q.append(v)\n  return seen == n",
+    "question": "How does Kahn’s algorithm detect a cycle in the prerequisite graph? [v3]",
+    "options": [
+      "Queue size exceeds `n` when cycles exist",
+      "Zero-indegree nodes appear more than once",
+      "Cyclic nodes never reach indegree 0 so `seen < n`",
+      "Indegree values wrap around to negative counts"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "How does Kahn’s algorithm detect a cycle in the prerequisite graph? [v3]",
+      "options": [
+        "Queue size exceeds `n` when cycles exist",
+        "Zero-indegree nodes appear more than once",
+        "Cyclic nodes never reach indegree 0 so `seen < n`",
+        "Indegree values wrap around to negative counts"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-056",
+    "slug": "course-schedule",
+    "topic": "Graphs",
+    "category": "data-structure",
+    "difficulty": "Hard",
+    "code": "def can_finish(n, prereq):\n  adj = [[] for _ in range(n)]\n  indeg = [0] * n\n  for a, b in prereq:\n    adj[b].append(a); indeg[a] += 1\n  q = [i for i in range(n) if indeg[i] == 0]\n  seen = 0\n  for u in q:\n    seen += 1\n    for v in adj[u]:\n      indeg[v] -= 1\n      if indeg[v] == 0: q.append(v)\n  return seen == n",
+    "question": "Which data structure enables O(V + E) topological traversal here? [v3]",
+    "options": [
+      "Adjacency matrix with priority heap",
+      "Disjoint-set union with path compression only",
+      "Sorted edge list with binary search",
+      "Adjacency list plus indegree array and FIFO queue"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "Which data structure enables O(V + E) topological traversal here? [v3]",
+      "options": [
+        "Adjacency matrix with priority heap",
+        "Disjoint-set union with path compression only",
+        "Sorted edge list with binary search",
+        "Adjacency list plus indegree array and FIFO queue"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-057",
+    "slug": "house-robber",
+    "topic": "Dynamic Programming",
+    "category": "invariant-logic",
+    "difficulty": "Hard",
+    "code": "def rob(nums):\n  prev2 = prev1 = 0\n  for x in nums:\n    prev2, prev1 = prev1, max(prev1, prev2 + x)\n  return prev1",
+    "question": "What state does `prev1` represent after processing index i? [v3]",
+    "options": [
+      "Minimum adjacent sum up to index i",
+      "Max loot excluding both i and i-1",
+      "Max loot from prefix nums[0..i]",
+      "Loot gained only if house i is robbed"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "What state does `prev1` represent after processing index i? [v3]",
+      "options": [
+        "Minimum adjacent sum up to index i",
+        "Max loot excluding both i and i-1",
+        "Max loot from prefix nums[0..i]",
+        "Loot gained only if house i is robbed"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-058",
+    "slug": "house-robber",
+    "topic": "Dynamic Programming",
+    "category": "edge-cases",
+    "difficulty": "Hard",
+    "code": "def rob(nums):\n  prev2 = prev1 = 0\n  for x in nums:\n    prev2, prev1 = prev1, max(prev1, prev2 + x)\n  return prev1",
+    "question": "What happens when `nums` has length 0 or negative/zero elements? [v3]",
+    "options": [
+      "Negative values cause an index out-of-bounds crash",
+      "Single element input skips the loop completely",
+      "Space rises from O(1) to O(n)",
+      "Empty input returns 0 cleanly from base initialization"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "What happens when `nums` has length 0 or negative/zero elements? [v3]",
+      "options": [
+        "Negative values cause an index out-of-bounds crash",
+        "Empty input returns 0 cleanly from base initialization",
+        "Space rises from O(1) to O(n)",
+        "Empty input returns 0 cleanly from base initialization"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "duplicate-option"
+    }
+  },
+  {
+    "id": "eval-059",
+    "slug": "k-closest-points-to-origin",
+    "topic": "Heap (Priority Queue)",
+    "category": "data-structure",
+    "difficulty": "Hard",
+    "code": "import heapq\ndef k_closest(pts, k):\n  h = []\n  for x, y in pts:\n    d = -(x*x + y*y)\n    if len(h) < k: heapq.heappush(h, (d, x, y))\n    elif d > h[0][0]: heapq.heapreplace(h, (d, x, y))\n  return [[x, y] for _, x, y in h]",
+    "question": "Why negate the squared distance when using Python’s min-heap `heapq`? [v3]",
+    "options": [
+      "Forces ties to sort lexicographically by x",
+      "Turns heap push from O(log k) into O(1)",
+      "Simulates a max-heap of size k to evict farthest point",
+      "Avoids square-root precision loss on odd integers"
+    ],
+    "groundTruthIndex": 2,
+    "singlePassCandidate": {
+      "question": "Why negate the squared distance when using Python’s min-heap `heapq`? [v3]",
+      "options": [
+        "Forces ties to sort lexicographically by x",
+        "Turns heap push from O(log k) into O(1)",
+        "Simulates a max-heap of size k to evict farthest point",
+        "Avoids square-root precision loss on odd integers"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-060",
+    "slug": "k-closest-points-to-origin",
+    "topic": "Heap (Priority Queue)",
+    "category": "complexity",
+    "difficulty": "Hard",
+    "code": "import heapq\ndef k_closest(pts, k):\n  h = []\n  for x, y in pts:\n    d = -(x*x + y*y)\n    if len(h) < k: heapq.heappush(h, (d, x, y))\n    elif d > h[0][0]: heapq.heapreplace(h, (d, x, y))\n  return [[x, y] for _, x, y in h]",
+    "question": "What is the overall time complexity for n points and threshold k? [v3]",
+    "options": [
+      "O(n log n)",
+      "O(k log n)",
+      "O(n * k)",
+      "O(n log k)"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "What is the overall time complexity for n points and threshold k? [v3]",
+      "options": [
+        "O(n log n)",
+        "O(k log n)",
+        "O(n * k)",
+        "O(n log k)"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-061",
+    "slug": "two-sum",
+    "topic": "Array / Hash Table",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def two_sum(nums, target):\n  seen = {}\n  for i, x in enumerate(nums):\n    if target - x in seen: return [seen[target - x], i]\n    seen[x] = i",
+    "question": "Why check `target - x in seen` before inserting `seen[x] = i`? [v4]",
+    "options": [
+      "Reduces space complexity from O(n) to O(1)",
+      "Forces the input array to stay sorted",
+      "Handles negative numbers cleanly",
+      "Prevents reusing the same index twice"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "Why check `target - x in seen` before inserting `seen[x] = i`? [v4]",
+      "options": [
+        "Reduces space complexity from O(n) to O(1)",
+        "Forces the input array to stay sorted",
+        "Handles negative numbers cleanly",
+        "Prevents reusing the same index twice"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-062",
+    "slug": "two-sum",
+    "topic": "Array / Hash Table",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "def two_sum(nums, target):\n  seen = {}\n  for i, x in enumerate(nums):\n    if target - x in seen: return [seen[target - x], i]\n    seen[x] = i",
+    "question": "What is the expected time and space complexity of the hash-map lookup? [v4]",
+    "options": [
+      "O(n) time, O(n) space",
+      "O(n log n) time, O(1) space",
+      "O(n^2) time, O(1) space",
+      "O(1) time, O(n) space"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What is the expected time and space complexity of the hash-map lookup? [v4]",
+      "options": [
+        "O(n) time, O(n) space",
+        "O(n log n) time, O(1) space",
+        "O(n^2) time, O(1) space",
+        "O(1) time, O(n) space"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-063",
+    "slug": "container-with-most-water",
+    "topic": "Two Pointers",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def max_area(h):\n  l, r, best = 0, len(h) - 1, 0\n  while l < r:\n    best = max(best, min(h[l], h[r]) * (r - l))\n    if h[l] < h[r]: l += 1\n    else: r -= 1\n  return best",
+    "question": "Why move the shorter pointer inward instead of the taller one? [v4]",
+    "options": [
+      "Moving the taller pointer skips sorted duplicates",
+      "Short pointer guarantees O(log n) iterations",
+      "It avoids integer overflow on wide intervals",
+      "Width shrinks so taller wall is needed to beat area"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "Why move the shorter pointer inward instead of the taller one? [v4]",
+      "options": [
+        "Moving the taller pointer skips sorted duplicates",
+        "Short pointer guarantees O(log n) iterations",
+        "It avoids integer overflow on wide intervals",
+        "Width shrinks so taller wall is needed to beat area"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-064",
+    "slug": "container-with-most-water",
+    "topic": "Two Pointers",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def max_area(h):\n  l, r, best = 0, len(h) - 1, 0\n  while l < r:\n    best = max(best, min(h[l], h[r]) * (r - l))\n    if h[l] < h[r]: l += 1\n    else: r -= 1\n  return best",
+    "question": "What happens if all heights are equal in this two-pointer loop? [v4]",
+    "options": [
+      "The loop still shrinks width cleanly in O(n) steps",
+      "It terminates early on iteration zero",
+      "It enters an infinite loop when h[l] == h[r]",
+      "It misses the maximum outer width pair"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What happens if all heights are equal in this two-pointer loop? [v4]",
+      "options": [
+        "The loop still shrinks width cleanly in O(n) steps",
+        "It terminates early on iteration zero",
+        "It enters an infinite loop when h[l] == h[r]",
+        "It misses the maximum outer width pair"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-065",
+    "slug": "longest-substring-without-repeating-characters",
+    "topic": "Sliding Window",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def length_of_longest_substring(s):\n  last, left, ans = {}, 0, 0\n  for right, ch in enumerate(s):\n    if ch in last and last[ch] >= left:\n      left = last[ch] + 1\n    last[ch] = right\n    ans = max(ans, right - left + 1)\n  return ans",
+    "question": "Why check `last[ch] >= left` before updating `left`? [v4]",
+    "options": [
+      "Ensures ASCII characters map in O(1)",
+      "Resets the map when duplicates appear",
+      "Prevents `right - left + 1` from becoming negative",
+      "Ignores stale occurrences left of current window"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "Why check `last[ch] >= left` before updating `left`? [v4]",
+      "options": [
+        "Ensures ASCII characters map in O(1)",
+        "Resets the map when duplicates appear",
+        "Prevents `right - left + 1` from becoming negative",
+        "Ignores stale occurrences left of current window"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-066",
+    "slug": "longest-substring-without-repeating-characters",
+    "topic": "Sliding Window",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "def length_of_longest_substring(s):\n  last, left, ans = {}, 0, 0\n  for right, ch in enumerate(s):\n    if ch in last and last[ch] >= left:\n      left = last[ch] + 1\n    last[ch] = right\n    ans = max(ans, right - left + 1)\n  return ans",
+    "question": "What is the worst-case space complexity for an alphabet of size k? [v4]",
+    "options": [
+      "O(min(n, k))",
+      "O(n^2)",
+      "O(log k)",
+      "O(k^2)"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What is the worst-case space complexity for an alphabet of size k? [v4]",
+      "options": [
+        "O(min(n, k))",
+        "O(n^2)",
+        "O(log k)",
+        "O(k^2)"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-067",
+    "slug": "search-in-rotated-sorted-array",
+    "topic": "Binary Search",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def search(nums, target):\n  l, r = 0, len(nums) - 1\n  while l <= r:\n    m = (l + r) // 2\n    if nums[m] == target: return m\n    if nums[l] <= nums[m]:\n      if nums[l] <= target < nums[m]: r = m - 1\n      else: l = m + 1\n    else:\n      if nums[m] < target <= nums[r]: l = m + 1\n      else: r = m - 1\n  return -1",
+    "question": "Why use `nums[l] <= nums[m]` rather than strict `<`? [v4]",
+    "options": [
+      "Prevents mid index calculation overflow",
+      "Detects duplicate values in rotated arrays",
+      "Allows early exit when target is absent",
+      "Handles 2-element slices where l == m"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "Why use `nums[l] <= nums[m]` rather than strict `<`? [v4]",
+      "options": [
+        "Prevents mid index calculation overflow",
+        "Detects duplicate values in rotated arrays",
+        "Allows early exit when target is absent",
+        "Handles 2-element slices where l == m"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-068",
+    "slug": "search-in-rotated-sorted-array",
+    "topic": "Binary Search",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def search(nums, target):\n  l, r = 0, len(nums) - 1\n  while l <= r:\n    m = (l + r) // 2\n    if nums[m] == target: return m\n    if nums[l] <= nums[m]:\n      if nums[l] <= target < nums[m]: r = m - 1\n      else: l = m + 1\n    else:\n      if nums[m] < target <= nums[r]: l = m + 1\n      else: r = m - 1\n  return -1",
+    "question": "What loop invariant holds at each binary search step? [v4]",
+    "options": [
+      "At least one half around mid is strictly sorted",
+      "Both halves remain sorted after rotation",
+      "The pivot always sits at index m + 1",
+      "Target is always inside the larger subarray"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What loop invariant holds at each binary search step? [v4]",
+      "options": [
+        "At least one half around mid is strictly sorted",
+        "Both halves remain sorted after rotation",
+        "The pivot always sits at index m + 1",
+        "Target is always inside the larger subarray"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "wrong-answer-key"
+    }
+  },
+  {
+    "id": "eval-069",
+    "slug": "daily-temperatures",
+    "topic": "Stack",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "def daily_temperatures(temps):\n  res, st = [0] * len(temps), []\n  for i, t in enumerate(temps):\n    while st and temps[st[-1]] < t:\n      j = st.pop()\n      res[j] = i - j\n    st.append(i)\n  return res",
+    "question": "Why is the total time complexity O(n) despite the nested while loop? [v4]",
+    "options": [
+      "Stack size is bounded by constant temperature range",
+      "The while loop runs binary search over indices",
+      "Temperatures strictly increase on every iteration",
+      "Each index is pushed and popped at most once"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "Why is the total time complexity O(n) despite the nested while loop? [v4]",
+      "options": [
+        "Stack size is bounded by constant temperature range",
+        "The while loop runs binary search over indices",
+        "Temperatures strictly increase on every iteration",
+        "Each index is pushed and popped at most once"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "wrong-answer-key"
+    }
+  },
+  {
+    "id": "eval-070",
+    "slug": "daily-temperatures",
+    "topic": "Stack",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def daily_temperatures(temps):\n  res, st = [0] * len(temps), []\n  for i, t in enumerate(temps):\n    while st and temps[st[-1]] < t:\n      j = st.pop()\n      res[j] = i - j\n    st.append(i)\n  return res",
+    "question": "What monotonic ordering does `st` preserve from bottom to top? [v4]",
+    "options": [
+      "Non-increasing temperatures",
+      "Strictly increasing temperatures",
+      "Sorted day differences",
+      "Alternating warm and cold peaks"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What monotonic ordering does `st` preserve from bottom to top? [v4]",
+      "options": [
+        "Non-increasing temperatures",
+        "Strictly increasing temperatures",
+        "Sorted day differences",
+        "Alternating warm and cold peaks"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-071",
+    "slug": "linked-list-cycle-ii",
+    "topic": "Linked List",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def detect_cycle(head):\n  slow = fast = head\n  while fast and fast.next:\n    slow, fast = slow.next, fast.next.next\n    if slow is fast:\n      p = head\n      while p is not slow:\n        p, slow = p.next, slow.next\n      return p\n  return None",
+    "question": "What edge case prevents NullPointer errors on a 1-node list? [v4]",
+    "options": [
+      "Initializing `fast = head.next` before the loop",
+      "Checking `p is not slow` at the start",
+      "Comparing node values instead of object identity",
+      "Checking both `fast` and `fast.next` in the while guard"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "What edge case prevents NullPointer errors on a 1-node list? [v4]",
+      "options": [
+        "Initializing `fast = head.next` before the loop",
+        "Checking `p is not slow` at the start",
+        "Comparing node values instead of object identity",
+        "Checking both `fast` and `fast.next` in the while guard"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-072",
+    "slug": "linked-list-cycle-ii",
+    "topic": "Linked List",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def detect_cycle(head):\n  slow = fast = head\n  while fast and fast.next:\n    slow, fast = slow.next, fast.next.next\n    if slow is fast:\n      p = head\n      while p is not slow:\n        p, slow = p.next, slow.next\n      return p\n  return None",
+    "question": "Why does resetting `p = head` meet `slow` at the cycle entry? [v4]",
+    "options": [
+      "Distance head->entry equals remaining steps modulo cycle length",
+      "Fast pointer always stops at the tail node",
+      "Cycle length is always a multiple of two",
+      "Slow pointer traverses each cycle edge twice"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why does resetting `p = head` meet `slow` at the cycle entry? [v4]",
+      "options": [
+        "Distance head->entry equals remaining steps modulo cycle length",
+        "Fast pointer always stops at the tail node",
+        "Cycle length is always a multiple of two",
+        "Slow pointer traverses each cycle edge twice"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-073",
+    "slug": "balanced-binary-tree",
+    "topic": "Trees",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "def is_balanced(root):\n  def height(node):\n    if not node: return 0\n    lh = height(node.left)\n    if lh == -1: return -1\n    rh = height(node.right)\n    if rh == -1 or abs(lh - rh) > 1: return -1\n    return 1 + max(lh, rh)\n  return height(root) != -1",
+    "question": "Why return `-1` immediately when `lh == -1` instead of checking `node.right`? [v4]",
+    "options": [
+      "Prevents stack overflow on balanced leaf nodes",
+      "Keeps the height count unsigned across calls",
+      "Ensures BFS level order matches DFS height",
+      "Short-circuits unbalanced subtrees for O(n) single pass"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "Why return `-1` immediately when `lh == -1` instead of checking `node.right`? [v4]",
+      "options": [
+        "Prevents stack overflow on balanced leaf nodes",
+        "Keeps the height count unsigned across calls",
+        "Ensures BFS level order matches DFS height",
+        "Short-circuits unbalanced subtrees for O(n) single pass"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-074",
+    "slug": "balanced-binary-tree",
+    "topic": "Trees",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "def is_balanced(root):\n  def height(node):\n    if not node: return 0\n    lh = height(node.left)\n    if lh == -1: return -1\n    rh = height(node.right)\n    if rh == -1 or abs(lh - rh) > 1: return -1\n    return 1 + max(lh, rh)\n  return height(root) != -1",
+    "question": "What is the auxiliary space complexity on a skewed tree of n nodes? [v4]",
+    "options": [
+      "O(n) recursion stack",
+      "O(1) iterative space",
+      "O(log n) height bound",
+      "O(n^2) call frames"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What is the auxiliary space complexity on a skewed tree of n nodes? [v4]",
+      "options": [
+        "O(n) recursion stack",
+        "O(1) iterative space",
+        "O(log n) height bound",
+        "O(n^2) call frames"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-075",
+    "slug": "course-schedule",
+    "topic": "Graphs",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def can_finish(n, prereq):\n  adj = [[] for _ in range(n)]\n  indeg = [0] * n\n  for a, b in prereq:\n    adj[b].append(a); indeg[a] += 1\n  q = [i for i in range(n) if indeg[i] == 0]\n  seen = 0\n  for u in q:\n    seen += 1\n    for v in adj[u]:\n      indeg[v] -= 1\n      if indeg[v] == 0: q.append(v)\n  return seen == n",
+    "question": "How does Kahn’s algorithm detect a cycle in the prerequisite graph? [v4]",
+    "options": [
+      "Indegree values wrap around to negative counts",
+      "Queue size exceeds `n` when cycles exist",
+      "Zero-indegree nodes appear more than once",
+      "Cyclic nodes never reach indegree 0 so `seen < n`"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "How does Kahn’s algorithm detect a cycle in the prerequisite graph? [v4]",
+      "options": [
+        "Indegree values wrap around to negative counts",
+        "Queue size exceeds `n` when cycles exist",
+        "Zero-indegree nodes appear more than once",
+        "Cyclic nodes never reach indegree 0 so `seen < n`"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-076",
+    "slug": "course-schedule",
+    "topic": "Graphs",
+    "category": "data-structure",
+    "difficulty": "Easy",
+    "code": "def can_finish(n, prereq):\n  adj = [[] for _ in range(n)]\n  indeg = [0] * n\n  for a, b in prereq:\n    adj[b].append(a); indeg[a] += 1\n  q = [i for i in range(n) if indeg[i] == 0]\n  seen = 0\n  for u in q:\n    seen += 1\n    for v in adj[u]:\n      indeg[v] -= 1\n      if indeg[v] == 0: q.append(v)\n  return seen == n",
+    "question": "Which data structure enables O(V + E) topological traversal here? [v4]",
+    "options": [
+      "Adjacency list plus indegree array and FIFO queue",
+      "Adjacency matrix with priority heap",
+      "Disjoint-set union with path compression only",
+      "Sorted edge list with binary search"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Which data structure enables O(V + E) topological traversal here? [v4]",
+      "options": [
+        "Adjacency list plus indegree array and FIFO queue",
+        "Adjacency matrix with priority heap",
+        "Disjoint-set union with path compression only",
+        "Sorted edge list with binary search"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-077",
+    "slug": "house-robber",
+    "topic": "Dynamic Programming",
+    "category": "invariant-logic",
+    "difficulty": "Easy",
+    "code": "def rob(nums):\n  prev2 = prev1 = 0\n  for x in nums:\n    prev2, prev1 = prev1, max(prev1, prev2 + x)\n  return prev1",
+    "question": "What state does `prev1` represent after processing index i? [v4]",
+    "options": [
+      "Loot gained only if house i is robbed",
+      "Minimum adjacent sum up to index i",
+      "Max loot excluding both i and i-1",
+      "Max loot from prefix nums[0..i]"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "What state does `prev1` represent after processing index i? [v4]",
+      "options": [
+        "Loot gained only if house i is robbed",
+        "Minimum adjacent sum up to index i",
+        "Max loot excluding both i and i-1",
+        "Max loot from prefix nums[0..i]"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-078",
+    "slug": "house-robber",
+    "topic": "Dynamic Programming",
+    "category": "edge-cases",
+    "difficulty": "Easy",
+    "code": "def rob(nums):\n  prev2 = prev1 = 0\n  for x in nums:\n    prev2, prev1 = prev1, max(prev1, prev2 + x)\n  return prev1",
+    "question": "What happens when `nums` has length 0 or negative/zero elements? [v4]",
+    "options": [
+      "Empty input returns 0 cleanly from base initialization",
+      "Negative values cause an index out-of-bounds crash",
+      "Single element input skips the loop completely",
+      "Space rises from O(1) to O(n)"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What happens when `nums` has length 0 or negative/zero elements? [v4]",
+      "options": [
+        "Empty input returns 0 cleanly from base initialization",
+        "Negative values cause an index out-of-bounds crash",
+        "Single element input skips the loop completely",
+        "Space rises from O(1) to O(n)"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-079",
+    "slug": "k-closest-points-to-origin",
+    "topic": "Heap (Priority Queue)",
+    "category": "data-structure",
+    "difficulty": "Easy",
+    "code": "import heapq\ndef k_closest(pts, k):\n  h = []\n  for x, y in pts:\n    d = -(x*x + y*y)\n    if len(h) < k: heapq.heappush(h, (d, x, y))\n    elif d > h[0][0]: heapq.heapreplace(h, (d, x, y))\n  return [[x, y] for _, x, y in h]",
+    "question": "Why negate the squared distance when using Python’s min-heap `heapq`? [v4]",
+    "options": [
+      "Avoids square-root precision loss on odd integers",
+      "Forces ties to sort lexicographically by x",
+      "Turns heap push from O(log k) into O(1)",
+      "Simulates a max-heap of size k to evict farthest point"
+    ],
+    "groundTruthIndex": 3,
+    "singlePassCandidate": {
+      "question": "Why negate the squared distance when using Python’s min-heap `heapq`? [v4]",
+      "options": [
+        "Avoids square-root precision loss on odd integers",
+        "Forces ties to sort lexicographically by x",
+        "Turns heap push from O(log k) into O(1)",
+        "Simulates a max-heap of size k to evict farthest point"
+      ],
+      "correctIndex": 3,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-080",
+    "slug": "k-closest-points-to-origin",
+    "topic": "Heap (Priority Queue)",
+    "category": "complexity",
+    "difficulty": "Easy",
+    "code": "import heapq\ndef k_closest(pts, k):\n  h = []\n  for x, y in pts:\n    d = -(x*x + y*y)\n    if len(h) < k: heapq.heappush(h, (d, x, y))\n    elif d > h[0][0]: heapq.heapreplace(h, (d, x, y))\n  return [[x, y] for _, x, y in h]",
+    "question": "What is the overall time complexity for n points and threshold k? [v4]",
+    "options": [
+      "O(n log k)",
+      "O(n log n)",
+      "O(k log n)",
+      "O(n * k)"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What is the overall time complexity for n points and threshold k? [v4]",
+      "options": [
+        "O(n log k)",
+        "O(n log n)",
+        "O(k log n)",
+        "O(n * k)"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-081",
+    "slug": "two-sum",
+    "topic": "Array / Hash Table",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def two_sum(nums, target):\n  seen = {}\n  for i, x in enumerate(nums):\n    if target - x in seen: return [seen[target - x], i]\n    seen[x] = i",
+    "question": "Why check `target - x in seen` before inserting `seen[x] = i`? [v5]",
+    "options": [
+      "Prevents reusing the same index twice",
+      "Reduces space complexity from O(n) to O(1)",
+      "Forces the input array to stay sorted",
+      "Handles negative numbers cleanly"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why check `target - x in seen` before inserting `seen[x] = i`? [v5]",
+      "options": [
+        "Prevents reusing the same index twice",
+        "Reduces space complexity from O(n) to O(1)",
+        "Forces the input array to stay sorted",
+        "Handles negative numbers cleanly"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-082",
+    "slug": "two-sum",
+    "topic": "Array / Hash Table",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "def two_sum(nums, target):\n  seen = {}\n  for i, x in enumerate(nums):\n    if target - x in seen: return [seen[target - x], i]\n    seen[x] = i",
+    "question": "What is the expected time and space complexity of the hash-map lookup? [v5]",
+    "options": [
+      "O(1) time, O(n) space",
+      "O(n) time, O(n) space",
+      "O(n log n) time, O(1) space",
+      "O(n^2) time, O(1) space"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What is the expected time and space complexity of the hash-map lookup? [v5]",
+      "options": [
+        "O(1) time, O(n) space",
+        "O(n) time, O(n) space",
+        "O(n log n) time, O(1) space",
+        "O(n^2) time, O(1) space"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-083",
+    "slug": "container-with-most-water",
+    "topic": "Two Pointers",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def max_area(h):\n  l, r, best = 0, len(h) - 1, 0\n  while l < r:\n    best = max(best, min(h[l], h[r]) * (r - l))\n    if h[l] < h[r]: l += 1\n    else: r -= 1\n  return best",
+    "question": "Why move the shorter pointer inward instead of the taller one? [v5]",
+    "options": [
+      "Width shrinks so taller wall is needed to beat area",
+      "Moving the taller pointer skips sorted duplicates",
+      "Short pointer guarantees O(log n) iterations",
+      "It avoids integer overflow on wide intervals"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why move the shorter pointer inward instead of the taller one? [v5]",
+      "options": [
+        "Width shrinks so taller wall is needed to beat area",
+        "Moving the taller pointer skips sorted duplicates",
+        "Short pointer guarantees O(log n) iterations",
+        "It avoids integer overflow on wide intervals"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-084",
+    "slug": "container-with-most-water",
+    "topic": "Two Pointers",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def max_area(h):\n  l, r, best = 0, len(h) - 1, 0\n  while l < r:\n    best = max(best, min(h[l], h[r]) * (r - l))\n    if h[l] < h[r]: l += 1\n    else: r -= 1\n  return best",
+    "question": "What happens if all heights are equal in this two-pointer loop? [v5]",
+    "options": [
+      "It misses the maximum outer width pair",
+      "The loop still shrinks width cleanly in O(n) steps",
+      "It terminates early on iteration zero",
+      "It enters an infinite loop when h[l] == h[r]"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What happens if all heights are equal in this two-pointer loop? [v5]",
+      "options": [
+        "It misses the maximum outer width pair",
+        "The loop still shrinks width cleanly in O(n) steps",
+        "It terminates early on iteration zero",
+        "It enters an infinite loop when h[l] == h[r]"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-085",
+    "slug": "longest-substring-without-repeating-characters",
+    "topic": "Sliding Window",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def length_of_longest_substring(s):\n  last, left, ans = {}, 0, 0\n  for right, ch in enumerate(s):\n    if ch in last and last[ch] >= left:\n      left = last[ch] + 1\n    last[ch] = right\n    ans = max(ans, right - left + 1)\n  return ans",
+    "question": "Why check `last[ch] >= left` before updating `left`? [v5]",
+    "options": [
+      "Ignores stale occurrences left of current window",
+      "Ensures ASCII characters map in O(1)",
+      "Resets the map when duplicates appear",
+      "Prevents `right - left + 1` from becoming negative"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why check `last[ch] >= left` before updating `left`? [v5]",
+      "options": [
+        "Ignores stale occurrences left of current window",
+        "Ensures ASCII characters map in O(1)",
+        "Resets the map when duplicates appear",
+        "Prevents `right - left + 1` from becoming negative"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "wrong-answer-key"
+    }
+  },
+  {
+    "id": "eval-086",
+    "slug": "longest-substring-without-repeating-characters",
+    "topic": "Sliding Window",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "def length_of_longest_substring(s):\n  last, left, ans = {}, 0, 0\n  for right, ch in enumerate(s):\n    if ch in last and last[ch] >= left:\n      left = last[ch] + 1\n    last[ch] = right\n    ans = max(ans, right - left + 1)\n  return ans",
+    "question": "What is the worst-case space complexity for an alphabet of size k? [v5]",
+    "options": [
+      "O(k^2)",
+      "O(min(n, k))",
+      "O(n^2)",
+      "O(log k)"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What is the worst-case space complexity for an alphabet of size k? [v5]",
+      "options": [
+        "O(k^2)",
+        "O(min(n, k))",
+        "O(n^2)",
+        "O(log k)"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-087",
+    "slug": "search-in-rotated-sorted-array",
+    "topic": "Binary Search",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def search(nums, target):\n  l, r = 0, len(nums) - 1\n  while l <= r:\n    m = (l + r) // 2\n    if nums[m] == target: return m\n    if nums[l] <= nums[m]:\n      if nums[l] <= target < nums[m]: r = m - 1\n      else: l = m + 1\n    else:\n      if nums[m] < target <= nums[r]: l = m + 1\n      else: r = m - 1\n  return -1",
+    "question": "Why use `nums[l] <= nums[m]` rather than strict `<`? [v5]",
+    "options": [
+      "Handles 2-element slices where l == m",
+      "Prevents mid index calculation overflow",
+      "Detects duplicate values in rotated arrays",
+      "Allows early exit when target is absent"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why use `nums[l] <= nums[m]` rather than strict `<`? [v5]",
+      "options": [
+        "Handles 2-element slices where l == m",
+        "Prevents mid index calculation overflow",
+        "Handles 2-element slices where l == m",
+        "Allows early exit when target is absent"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "duplicate-option"
+    }
+  },
+  {
+    "id": "eval-088",
+    "slug": "search-in-rotated-sorted-array",
+    "topic": "Binary Search",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def search(nums, target):\n  l, r = 0, len(nums) - 1\n  while l <= r:\n    m = (l + r) // 2\n    if nums[m] == target: return m\n    if nums[l] <= nums[m]:\n      if nums[l] <= target < nums[m]: r = m - 1\n      else: l = m + 1\n    else:\n      if nums[m] < target <= nums[r]: l = m + 1\n      else: r = m - 1\n  return -1",
+    "question": "What loop invariant holds at each binary search step? [v5]",
+    "options": [
+      "Target is always inside the larger subarray",
+      "At least one half around mid is strictly sorted",
+      "Both halves remain sorted after rotation",
+      "The pivot always sits at index m + 1"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What loop invariant holds at each binary search step? [v5]",
+      "options": [
+        "Target is always inside the larger subarray",
+        "At least one half around mid is strictly sorted",
+        "Both halves remain sorted after rotation",
+        "The pivot always sits at index m + 1"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-089",
+    "slug": "daily-temperatures",
+    "topic": "Stack",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "def daily_temperatures(temps):\n  res, st = [0] * len(temps), []\n  for i, t in enumerate(temps):\n    while st and temps[st[-1]] < t:\n      j = st.pop()\n      res[j] = i - j\n    st.append(i)\n  return res",
+    "question": "Why is the total time complexity O(n) despite the nested while loop? [v5]",
+    "options": [
+      "Each index is pushed and popped at most once",
+      "Stack size is bounded by constant temperature range",
+      "The while loop runs binary search over indices",
+      "Temperatures strictly increase on every iteration"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why is the total time complexity O(n) despite the nested while loop? [v5]",
+      "options": [
+        "Each index is pushed and popped at most once",
+        "Stack size is bounded by constant temperature range",
+        "The while loop runs binary search over indices",
+        "Temperatures strictly increase on every iteration"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-090",
+    "slug": "daily-temperatures",
+    "topic": "Stack",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def daily_temperatures(temps):\n  res, st = [0] * len(temps), []\n  for i, t in enumerate(temps):\n    while st and temps[st[-1]] < t:\n      j = st.pop()\n      res[j] = i - j\n    st.append(i)\n  return res",
+    "question": "What monotonic ordering does `st` preserve from bottom to top? [v5]",
+    "options": [
+      "Alternating warm and cold peaks",
+      "Non-increasing temperatures",
+      "Strictly increasing temperatures",
+      "Sorted day differences"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What monotonic ordering does `st` preserve from bottom to top? [v5]",
+      "options": [
+        "Alternating warm and cold peaks",
+        "Non-increasing temperatures",
+        "Strictly increasing temperatures",
+        "Sorted day differences"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-091",
+    "slug": "linked-list-cycle-ii",
+    "topic": "Linked List",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def detect_cycle(head):\n  slow = fast = head\n  while fast and fast.next:\n    slow, fast = slow.next, fast.next.next\n    if slow is fast:\n      p = head\n      while p is not slow:\n        p, slow = p.next, slow.next\n      return p\n  return None",
+    "question": "What edge case prevents NullPointer errors on a 1-node list? [v5]",
+    "options": [
+      "Checking both `fast` and `fast.next` in the while guard",
+      "Initializing `fast = head.next` before the loop",
+      "Checking `p is not slow` at the start",
+      "Comparing node values instead of object identity"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What edge case prevents NullPointer errors on a 1-node list? [v5]",
+      "options": [
+        "Checking both `fast` and `fast.next` in the while guard",
+        "Initializing `fast = head.next` before the loop",
+        "Checking `p is not slow` at the start",
+        "Comparing node values instead of object identity"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-092",
+    "slug": "linked-list-cycle-ii",
+    "topic": "Linked List",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def detect_cycle(head):\n  slow = fast = head\n  while fast and fast.next:\n    slow, fast = slow.next, fast.next.next\n    if slow is fast:\n      p = head\n      while p is not slow:\n        p, slow = p.next, slow.next\n      return p\n  return None",
+    "question": "Why does resetting `p = head` meet `slow` at the cycle entry? [v5]",
+    "options": [
+      "Slow pointer traverses each cycle edge twice",
+      "Distance head->entry equals remaining steps modulo cycle length",
+      "Fast pointer always stops at the tail node",
+      "Cycle length is always a multiple of two"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "Why does resetting `p = head` meet `slow` at the cycle entry? [v5]",
+      "options": [
+        "Slow pointer traverses each cycle edge twice",
+        "Distance head->entry equals remaining steps modulo cycle length",
+        "Fast pointer always stops at the tail node",
+        "Cycle length is always a multiple of two"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "wrong-answer-key"
+    }
+  },
+  {
+    "id": "eval-093",
+    "slug": "balanced-binary-tree",
+    "topic": "Trees",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "def is_balanced(root):\n  def height(node):\n    if not node: return 0\n    lh = height(node.left)\n    if lh == -1: return -1\n    rh = height(node.right)\n    if rh == -1 or abs(lh - rh) > 1: return -1\n    return 1 + max(lh, rh)\n  return height(root) != -1",
+    "question": "Why return `-1` immediately when `lh == -1` instead of checking `node.right`? [v5]",
+    "options": [
+      "Short-circuits unbalanced subtrees for O(n) single pass",
+      "Prevents stack overflow on balanced leaf nodes",
+      "Keeps the height count unsigned across calls",
+      "Ensures BFS level order matches DFS height"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why return `-1` immediately when `lh == -1` instead of checking `node.right`? [v5]",
+      "options": [
+        "Short-circuits unbalanced subtrees for O(n) single pass",
+        "Prevents stack overflow on balanced leaf nodes",
+        "Keeps the height count unsigned across calls",
+        "Ensures BFS level order matches DFS height"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-094",
+    "slug": "balanced-binary-tree",
+    "topic": "Trees",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "def is_balanced(root):\n  def height(node):\n    if not node: return 0\n    lh = height(node.left)\n    if lh == -1: return -1\n    rh = height(node.right)\n    if rh == -1 or abs(lh - rh) > 1: return -1\n    return 1 + max(lh, rh)\n  return height(root) != -1",
+    "question": "What is the auxiliary space complexity on a skewed tree of n nodes? [v5]",
+    "options": [
+      "O(n^2) call frames",
+      "O(n) recursion stack",
+      "O(1) iterative space",
+      "O(log n) height bound"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What is the auxiliary space complexity on a skewed tree of n nodes? [v5]",
+      "options": [
+        "O(n^2) call frames",
+        "O(n) recursion stack",
+        "O(1) iterative space",
+        "O(log n) height bound"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-095",
+    "slug": "course-schedule",
+    "topic": "Graphs",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def can_finish(n, prereq):\n  adj = [[] for _ in range(n)]\n  indeg = [0] * n\n  for a, b in prereq:\n    adj[b].append(a); indeg[a] += 1\n  q = [i for i in range(n) if indeg[i] == 0]\n  seen = 0\n  for u in q:\n    seen += 1\n    for v in adj[u]:\n      indeg[v] -= 1\n      if indeg[v] == 0: q.append(v)\n  return seen == n",
+    "question": "How does Kahn’s algorithm detect a cycle in the prerequisite graph? [v5]",
+    "options": [
+      "Cyclic nodes never reach indegree 0 so `seen < n`",
+      "Indegree values wrap around to negative counts",
+      "Queue size exceeds `n` when cycles exist",
+      "Zero-indegree nodes appear more than once"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "How does Kahn’s algorithm detect a cycle in the prerequisite graph? [v5]",
+      "options": [
+        "Cyclic nodes never reach indegree 0 so `seen < n`",
+        "Indegree values wrap around to negative counts",
+        "Queue size exceeds `n` when cycles exist",
+        "Zero-indegree nodes appear more than once"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-096",
+    "slug": "course-schedule",
+    "topic": "Graphs",
+    "category": "data-structure",
+    "difficulty": "Medium",
+    "code": "def can_finish(n, prereq):\n  adj = [[] for _ in range(n)]\n  indeg = [0] * n\n  for a, b in prereq:\n    adj[b].append(a); indeg[a] += 1\n  q = [i for i in range(n) if indeg[i] == 0]\n  seen = 0\n  for u in q:\n    seen += 1\n    for v in adj[u]:\n      indeg[v] -= 1\n      if indeg[v] == 0: q.append(v)\n  return seen == n",
+    "question": "Which data structure enables O(V + E) topological traversal here? [v5]",
+    "options": [
+      "Sorted edge list with binary search",
+      "Adjacency list plus indegree array and FIFO queue",
+      "Adjacency matrix with priority heap",
+      "Disjoint-set union with path compression only"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "Which data structure enables O(V + E) topological traversal here? [v5]",
+      "options": [
+        "Sorted edge list with binary search",
+        "Adjacency list plus indegree array and FIFO queue",
+        "Adjacency matrix with priority heap",
+        "Disjoint-set union with path compression only"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-097",
+    "slug": "house-robber",
+    "topic": "Dynamic Programming",
+    "category": "invariant-logic",
+    "difficulty": "Medium",
+    "code": "def rob(nums):\n  prev2 = prev1 = 0\n  for x in nums:\n    prev2, prev1 = prev1, max(prev1, prev2 + x)\n  return prev1",
+    "question": "What state does `prev1` represent after processing index i? [v5]",
+    "options": [
+      "Max loot from prefix nums[0..i]",
+      "Loot gained only if house i is robbed",
+      "Minimum adjacent sum up to index i",
+      "Max loot excluding both i and i-1"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "What state does `prev1` represent after processing index i? [v5]",
+      "options": [
+        "Max loot from prefix nums[0..i]",
+        "Loot gained only if house i is robbed",
+        "Minimum adjacent sum up to index i",
+        "Max loot excluding both i and i-1"
+      ],
+      "correctIndex": 0,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-098",
+    "slug": "house-robber",
+    "topic": "Dynamic Programming",
+    "category": "edge-cases",
+    "difficulty": "Medium",
+    "code": "def rob(nums):\n  prev2 = prev1 = 0\n  for x in nums:\n    prev2, prev1 = prev1, max(prev1, prev2 + x)\n  return prev1",
+    "question": "What happens when `nums` has length 0 or negative/zero elements? [v5]",
+    "options": [
+      "Space rises from O(1) to O(n)",
+      "Empty input returns 0 cleanly from base initialization",
+      "Negative values cause an index out-of-bounds crash",
+      "Single element input skips the loop completely"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What happens when `nums` has length 0 or negative/zero elements? [v5]",
+      "options": [
+        "Space rises from O(1) to O(n)",
+        "Empty input returns 0 cleanly from base initialization",
+        "Negative values cause an index out-of-bounds crash",
+        "Single element input skips the loop completely"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  },
+  {
+    "id": "eval-099",
+    "slug": "k-closest-points-to-origin",
+    "topic": "Heap (Priority Queue)",
+    "category": "data-structure",
+    "difficulty": "Medium",
+    "code": "import heapq\ndef k_closest(pts, k):\n  h = []\n  for x, y in pts:\n    d = -(x*x + y*y)\n    if len(h) < k: heapq.heappush(h, (d, x, y))\n    elif d > h[0][0]: heapq.heapreplace(h, (d, x, y))\n  return [[x, y] for _, x, y in h]",
+    "question": "Why negate the squared distance when using Python’s min-heap `heapq`? [v5]",
+    "options": [
+      "Simulates a max-heap of size k to evict farthest point",
+      "Avoids square-root precision loss on odd integers",
+      "Forces ties to sort lexicographically by x",
+      "Turns heap push from O(log k) into O(1)"
+    ],
+    "groundTruthIndex": 0,
+    "singlePassCandidate": {
+      "question": "Why negate the squared distance when using Python’s min-heap `heapq`? [v5]",
+      "options": [
+        "Simulates a max-heap of size k to evict farthest point",
+        "Avoids square-root precision loss on odd integers",
+        "Forces ties to sort lexicographically by x",
+        "Turns heap push from O(log k) into O(1)"
+      ],
+      "correctIndex": 2,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": "subtle-hallucination"
+    }
+  },
+  {
+    "id": "eval-100",
+    "slug": "k-closest-points-to-origin",
+    "topic": "Heap (Priority Queue)",
+    "category": "complexity",
+    "difficulty": "Medium",
+    "code": "import heapq\ndef k_closest(pts, k):\n  h = []\n  for x, y in pts:\n    d = -(x*x + y*y)\n    if len(h) < k: heapq.heappush(h, (d, x, y))\n    elif d > h[0][0]: heapq.heapreplace(h, (d, x, y))\n  return [[x, y] for _, x, y in h]",
+    "question": "What is the overall time complexity for n points and threshold k? [v5]",
+    "options": [
+      "O(n * k)",
+      "O(n log k)",
+      "O(n log n)",
+      "O(k log n)"
+    ],
+    "groundTruthIndex": 1,
+    "singlePassCandidate": {
+      "question": "What is the overall time complexity for n points and threshold k? [v5]",
+      "options": [
+        "O(n * k)",
+        "O(n log k)",
+        "O(n log n)",
+        "O(k log n)"
+      ],
+      "correctIndex": 1,
+      "explanation": "Algorithmic rationale derived from code inspection.",
+      "simulatedDefect": null
+    }
+  }
+]

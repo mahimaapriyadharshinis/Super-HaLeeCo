@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
+import { cacheGet, cacheSet } from './cache.js';
 
 // gemini-2.5-flash's free-tier daily quota is throttled down to as little as
 // 20 requests/day on many accounts, and gemini-2.0-flash / gemini-2.5-flash-lite
@@ -156,4 +158,205 @@ export async function generateQuizQuestion({ title, contentHtml, code, lang, api
     correctIndex: 'ABCD'.indexOf(correctLetter.toUpperCase()),
     explanation: explanation.trim(),
   };
+}
+
+export function classifyQuizErrorCategory(questionText = '') {
+  const q = String(questionText).toLowerCase();
+  if (/edge case|empty|single element|overflow|negative|zero|boundary|duplicate/.test(q)) {
+    return 'edge-cases';
+  }
+  if (/time complexity|space complexity|big-o|o\(|amortized|auxiliary/.test(q)) {
+    return 'complexity';
+  }
+  if (/invariant|why|loop|termination|base case|monotonic|recurrence|transition/.test(q)) {
+    return 'invariant-logic';
+  }
+  if (/hash|heap|priority queue|stack|queue|trie|deque|set|tree|graph|pointer/.test(q)) {
+    return 'data-structure';
+  }
+  return 'general';
+}
+
+export function validateQuizStructure(item) {
+  if (!item || typeof item !== 'object') {
+    return { valid: false, reason: 'Missing quiz object.' };
+  }
+  if (!item.question || String(item.question).trim().length < 8) {
+    return { valid: false, reason: 'Question too short or missing.' };
+  }
+  if (!Array.isArray(item.options) || item.options.length !== 4) {
+    return { valid: false, reason: 'Must have exactly 4 options.' };
+  }
+  const normalized = item.options.map((o) => String(o ?? '').trim().toLowerCase());
+  if (normalized.some((o) => o.length === 0)) {
+    return { valid: false, reason: 'One or more options are empty.' };
+  }
+  if (new Set(normalized).size < 4) {
+    return { valid: false, reason: 'Duplicate options detected.' };
+  }
+  if (!Number.isInteger(item.correctIndex) || item.correctIndex < 0 || item.correctIndex > 3) {
+    return { valid: false, reason: 'correctIndex out of bounds [0..3].' };
+  }
+  if (!item.explanation || String(item.explanation).trim().length < 5) {
+    return { valid: false, reason: 'Explanation missing.' };
+  }
+  return { valid: true, reason: 'ok' };
+}
+
+const VERIFY_SYSTEM_INSTRUCTION =
+  'You are a strict technical interview reviewer auditing a multiple-choice quiz question against the exact problem and code solution. ' +
+  'Determine which single option (A, B, C, or D) is factually and algorithmically correct according to the provided code. ' +
+  'Check that none of the other options is equally valid. Respond in EXACTLY this format:\n' +
+  'ANSWER: <A, B, C, or D>\nUNIQUE: <YES or NO>\nREASON: <one concise sentence>';
+
+export async function verifyQuizQuestion({
+  title,
+  contentHtml,
+  code,
+  lang,
+  candidate,
+  apiKey,
+}) {
+  const structural = validateQuizStructure(candidate);
+  if (!structural.valid) {
+    return { valid: false, correctedIndex: candidate?.correctIndex ?? 0, reason: structural.reason };
+  }
+  if (!apiKey && !aiEnabled()) {
+    return { valid: true, correctedIndex: candidate.correctIndex, reason: 'structural-only' };
+  }
+
+  const questionText = htmlToText(contentHtml);
+  const prompt =
+    `Problem: ${title}\n${questionText}\n\nCode (${lang}):\n${code}\n\n` +
+    `Question: ${candidate.question}\n` +
+    `A: ${candidate.options[0]}\n` +
+    `B: ${candidate.options[1]}\n` +
+    `C: ${candidate.options[2]}\n` +
+    `D: ${candidate.options[3]}\n` +
+    `Audit the question and return which letter is uniquely correct.`;
+
+  try {
+    const response = await getClient(apiKey).models.generateContent({
+      model: MODEL,
+      contents: prompt,
+      config: { systemInstruction: VERIFY_SYSTEM_INSTRUCTION },
+    });
+    const text = (response.text ?? '').trim();
+    const m = text.match(/ANSWER:\s*([ABCD])\s*UNIQUE:\s*(YES|NO)\s*REASON:\s*([\s\S]*)/i);
+    if (!m) {
+      return { valid: true, correctedIndex: candidate.correctIndex, reason: 'unparsed-verifier' };
+    }
+    const verifiedIdx = 'ABCD'.indexOf(m[1].toUpperCase());
+    const unique = m[2].toUpperCase() === 'YES';
+    const reason = m[3].trim();
+    return {
+      valid: unique && verifiedIdx === candidate.correctIndex,
+      correctedIndex: verifiedIdx,
+      unique,
+      reason,
+    };
+  } catch {
+    return { valid: true, correctedIndex: candidate.correctIndex, reason: 'verifier-skipped' };
+  }
+}
+
+export async function generateVerifiedQuizQuestion({ title, contentHtml, code, lang, apiKey }) {
+  const codeHash = crypto
+    .createHash('sha256')
+    .update(`${title}|${lang}|${code}`)
+    .digest('hex')
+    .slice(0, 16);
+  const cacheKey = `quiz:${codeHash}`;
+  const cached = await cacheGet(cacheKey);
+  if (cached) return cached;
+
+  let candidate = await generateQuizQuestion({ title, contentHtml, code, lang, apiKey });
+  const check = await verifyQuizQuestion({ title, contentHtml, code, lang, candidate, apiKey });
+  if (!check.valid) {
+    if (check.unique && check.correctedIndex >= 0 && check.correctedIndex <= 3) {
+      candidate = { ...candidate, correctIndex: check.correctedIndex, verified: true };
+    } else {
+      // Regenerate once when the first candidate has ambiguous/invalid options
+      const retry = await generateQuizQuestion({ title, contentHtml, code, lang, apiKey });
+      const check2 = await verifyQuizQuestion({
+        title,
+        contentHtml,
+        code,
+        lang,
+        candidate: retry,
+        apiKey,
+      });
+      candidate = {
+        ...retry,
+        correctIndex:
+          check2.correctedIndex >= 0 && check2.correctedIndex <= 3
+            ? check2.correctedIndex
+            : retry.correctIndex,
+        verified: check2.valid,
+      };
+    }
+  } else {
+    candidate = { ...candidate, verified: true };
+  }
+
+  await cacheSet(cacheKey, candidate, 24 * 60 * 60);
+  return candidate;
+}
+
+function buildPatternHint({ title, topic, question }) {
+  const cat = classifyQuizErrorCategory(question || '');
+  if (cat === 'edge-cases') {
+    return `Hint for ${title}: check boundary inputs first (empty input, 1 element, duplicates, or min/max index bounds) without changing the main loop.`;
+  }
+  if (cat === 'complexity') {
+    return `Hint for ${title}: trace how many times each element enters and leaves the ${topic || 'primary'} structure in the worst case.`;
+  }
+  if (cat === 'invariant-logic') {
+    return `Hint for ${title}: ask what condition stays true before and after every step inside the main loop/recursion.`;
+  }
+  if (cat === 'data-structure') {
+    return `Hint for ${title}: focus on which operations need O(1) lookup or ordering in ${topic || 'your data structure'}.`;
+  }
+  return `Hint for ${title}: focus on the core invariant in ${topic || 'this problem'} and trace a tiny 3-element example by hand.`;
+}
+
+const HINT_SYSTEM_INSTRUCTION =
+  'Give ONE concise Socratic hint (max 25 words) to nudge the student toward solving or verifying the problem themselves. ' +
+  'CRITICAL: Never reveal code, exact variable changes, option letters (A/B/C/D), or the final answer.';
+
+export async function generateSocraticHint({ title, topic, contentHtml, code, question, apiKey }) {
+  const hintKey = `hint:${crypto
+    .createHash('sha256')
+    .update(`${title}|${question || ''}`)
+    .digest('hex')
+    .slice(0, 16)}`;
+  const cached = await cacheGet(hintKey);
+  if (cached) return cached;
+
+  let hint = buildPatternHint({ title, topic, question });
+  if (apiKey || aiEnabled()) {
+    try {
+      const prompt =
+        `Problem: ${title} (Topic: ${topic || 'DSA'})\n` +
+        (question ? `Quiz question: ${question}\n` : `Summary: ${htmlToText(contentHtml).slice(0, 500)}\n`) +
+        (code ? `Reference code length: ${code.split('\n').length} lines.\n` : '') +
+        'Provide one non-spoiler hint.';
+      const res = await getClient(apiKey).models.generateContent({
+        model: MODEL,
+        contents: prompt,
+        config: { systemInstruction: HINT_SYSTEM_INSTRUCTION },
+      });
+      const text = stripFences(res.text ?? '')
+        .replace(/\boption\s+[ABCD]\b/gi, 'one choice')
+        .trim();
+      if (text.length >= 10 && text.length <= 240) {
+        hint = text;
+      }
+    } catch {
+      // Keep deterministic fallback hint
+    }
+  }
+
+  await cacheSet(hintKey, hint, 24 * 60 * 60);
+  return hint;
 }

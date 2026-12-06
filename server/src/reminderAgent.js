@@ -6,7 +6,8 @@ import {
   getRecentReminderCatUrls,
   recordReminderSent,
   todayStr,
-} from './db.js';
+  DEFAULT_USER_ID,
+} from './store.js';
 import { getTodaysDailySet } from './daily.js';
 import { getTopicAnalysis } from './analysis.js';
 import { fetchDailyChallenge } from './leetcodeClient.js';
@@ -38,16 +39,16 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-export async function collectStudyContext({ includeDailyChallenge = true } = {}) {
-  const activity = getActivity();
+export async function collectStudyContext({ includeDailyChallenge = true, userId = DEFAULT_USER_ID } = {}) {
+  const activity = await getActivity(140, userId);
   const todayActivity = activity.series[activity.series.length - 1] ?? { count: 0, points: 0 };
-  const dailySet = getTodaysDailySet();
+  const dailySet = await getTodaysDailySet(userId);
   const remainingCards = dailySet.cards.filter((c) => !dailySet.completedSlugs.includes(c.slug));
 
-  const analysis = getTopicAnalysis(listSolvedProblems());
+  const analysis = getTopicAnalysis(await listSolvedProblems(userId));
   const weakestTopics = analysis.importantTopics.slice(0, 3);
 
-  const bookmarked = listProblems({ bookmark: '__all__' });
+  const bookmarked = await listProblems({ bookmark: '__all__' }, userId);
   const featuredBookmark =
     bookmarked.length > 0 ? bookmarked[Math.floor(Math.random() * bookmarked.length)] : null;
 
@@ -84,8 +85,8 @@ export async function collectStudyContext({ includeDailyChallenge = true } = {})
   };
 }
 
-export async function fetchDailyCatPic({ fetchImpl = fetch } = {}) {
-  const recent = new Set(getRecentReminderCatUrls(30));
+export async function fetchDailyCatPic({ fetchImpl = fetch, userId = DEFAULT_USER_ID } = {}) {
+  const recent = new Set(await getRecentReminderCatUrls(30, userId));
 
   try {
     const res = await fetchImpl(
@@ -443,9 +444,10 @@ export async function runDailyReminder({
   apiKey,
   fetchImpl = fetch,
   transport,
+  userId = DEFAULT_USER_ID,
 } = {}) {
-  const context = await collectStudyContext();
-  const catUrl = await fetchDailyCatPic({ fetchImpl });
+  const context = await collectStudyContext({ userId });
+  const catUrl = await fetchDailyCatPic({ fetchImpl, userId });
   const copy = await generateFunnyReminderCopy(context, { apiKey });
   const html = renderCuteEmailHtml({ context, copy, catUrl });
   const text = renderCuteEmailText({ context, copy, catUrl });
@@ -466,7 +468,7 @@ export async function runDailyReminder({
     fetchImpl,
     transport,
   });
-  recordReminderSent(todayStr(), catUrl);
+  await recordReminderSent(todayStr(), catUrl, userId);
 
   return {
     sent: true,

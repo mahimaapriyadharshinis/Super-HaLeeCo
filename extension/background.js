@@ -1,0 +1,54 @@
+async function postSubmission(payload) {
+  const { apiUrl = 'http://localhost:5174', extensionToken = '' } =
+    await chrome.storage.sync.get(['apiUrl', 'extensionToken']);
+
+  const base = String(apiUrl || '').replace(/\/+$/, '');
+  if (!base || !extensionToken) {
+    throw new Error('Configure your HaLeeCo URL and Extension Token in the popup first.');
+  }
+
+  const res = await fetch(`${base}/api/submissions/capture`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      Authorization: `Bearer ${extensionToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Upload failed (${res.status})`);
+  }
+
+  const saved = await res.json();
+  await chrome.storage.local.set({
+    lastCapture: {
+      slug: saved.slug,
+      title: saved.title,
+      at: new Date().toISOString(),
+      error: null,
+    },
+  });
+  chrome.action.setBadgeText({ text: 'OK' });
+  chrome.action.setBadgeBackgroundColor({ color: '#1f6b38' });
+  return saved;
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === 'CAPTURE_SUBMISSION') {
+    postSubmission(msg.payload)
+      .then((saved) => sendResponse({ ok: true, saved }))
+      .catch(async (err) => {
+        await chrome.storage.local.set({
+          lastCapture: {
+            slug: msg.payload?.slug || '',
+            at: new Date().toISOString(),
+            error: err.message,
+          },
+        });
+        sendResponse({ ok: false, error: err.message });
+      });
+    return true;
+  }
+});

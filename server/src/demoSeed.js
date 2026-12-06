@@ -1,5 +1,5 @@
 import { importPublicProblem } from './importProblem.js';
-import { getAllLeetCodeSlugs, listProblems, setProblemCompanies } from './db.js';
+import { getAllLeetCodeSlugs, listProblems, setProblemCompanies, DEFAULT_USER_ID } from './store.js';
 import { buildCompanySlugMap } from './companyTagsClient.js';
 
 // A small, varied set across all three judges for DEMO_MODE — lets a hosted
@@ -28,8 +28,8 @@ const DEMO_CODEFORCES = [
 
 const DEMO_HACKERRANK = ['solve-me-first', 'simple-array-sum'];
 
-export async function seedDemoDeck() {
-  if (listProblems({}).length > 0) {
+export async function seedDemoDeck(userId = DEFAULT_USER_ID) {
+  if ((await listProblems({}, userId)).length > 0) {
     console.log('DEMO_MODE: deck already has problems, skipping seed.');
     return;
   }
@@ -63,10 +63,10 @@ export async function seedDemoDeck() {
 
   try {
     const slugMap = await buildCompanySlugMap();
-    for (const slug of getAllLeetCodeSlugs()) {
+    for (const slug of await getAllLeetCodeSlugs(userId)) {
       const companies = slugMap.get(slug);
       if (companies && companies.size > 0) {
-        setProblemCompanies(slug, [...companies].sort());
+        await setProblemCompanies(slug, [...companies].sort(), userId);
       }
     }
   } catch (err) {

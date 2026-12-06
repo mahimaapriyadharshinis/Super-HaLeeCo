@@ -7,6 +7,7 @@ import AnalysisView from './components/AnalysisView';
 import DailyWork from './components/DailyWork';
 import ErrorBoundary from './components/ErrorBoundary';
 import GeminiKeyModal from './components/GeminiKeyModal';
+import AuthModal from './components/AuthModal';
 import { getGeminiKey, setGeminiKey } from './geminiKey';
 import {
   fetchProblems,
@@ -27,8 +28,16 @@ import {
   disconnectLeetCode,
   exportBackupData,
   importBackupData,
+  authLogout,
 } from './api';
-import type { ProblemSummary, ProblemDetail, ActivityData, AuthStatus, LoginState } from './api';
+import type {
+  ProblemSummary,
+  ProblemDetail,
+  ActivityData,
+  AuthStatus,
+  LoginState,
+  AppUser,
+} from './api';
 import './styles.css';
 
 export default function App() {
@@ -58,6 +67,9 @@ export default function App() {
   const [isolatedStorage, setIsolatedStorage] = useState(false);
   const [geminiKey, setGeminiKeyState] = useState(getGeminiKey());
   const [showKeyModal, setShowKeyModal] = useState(false);
+  const [appUser, setAppUser] = useState<AppUser | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
   const effectiveAiEnabled = aiEnabled || !!geminiKey;
   const [activity, setActivity] = useState<ActivityData | null>(null);
   const [showAddPanel, setShowAddPanel] = useState(false);
@@ -131,12 +143,47 @@ export default function App() {
     setIndex(0);
   }, [difficulty, tag, search, sourceFilter, companyFilter, bookmarkFilter]);
 
+  const reloadAllUserState = useCallback(() => {
+    fetchConfig()
+      .then((c) => {
+        setAiEnabled(c.aiEnabled);
+        setBrowserLoginSupported(c.browserLoginSupported ?? true);
+        setIsolatedStorage(!!c.isolatedStorage);
+        setAppUser(c.user ?? null);
+        setAuthRequired(!!c.authRequired);
+        if (c.authRequired && !c.user) {
+          setShowAuthModal(true);
+        }
+      })
+      .catch(() => {});
+    refreshActivity();
+    fetchAuthStatus()
+      .then(setAuthStatus)
+      .catch(() => {});
+    fetchCompanies()
+      .then(setCompanies)
+      .catch(() => {});
+    fetchBookmarkCategories()
+      .then(setBookmarkCategories)
+      .catch(() => {});
+    fetchTags()
+      .then(setTags)
+      .catch(() => {});
+    loadProblems();
+    setDailyRefreshKey((k) => k + 1);
+  }, [refreshActivity, loadProblems]);
+
   useEffect(() => {
     fetchConfig()
       .then((c) => {
         setAiEnabled(c.aiEnabled);
         setBrowserLoginSupported(c.browserLoginSupported ?? true);
         setIsolatedStorage(!!c.isolatedStorage);
+        setAppUser(c.user ?? null);
+        setAuthRequired(!!c.authRequired);
+        if (c.authRequired && !c.user) {
+          setShowAuthModal(true);
+        }
       })
       .catch(() => {});
     refreshActivity();
@@ -684,6 +731,16 @@ export default function App() {
         onDisconnect={handleDisconnect}
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}
+        appUser={appUser}
+        onOpenAccount={() => {
+          setShowAuthModal(true);
+          closeMobileDrawer();
+        }}
+        onSignOutAccount={async () => {
+          await authLogout();
+          setAppUser(null);
+          reloadAllUserState();
+        }}
         hasOwnAiKey={!!geminiKey}
         onOpenAiKey={() => {
           setShowKeyModal(true);
@@ -796,6 +853,18 @@ export default function App() {
           initialKey={geminiKey}
           onClose={() => setShowKeyModal(false)}
           onSave={handleSaveGeminiKey}
+        />
+      )}
+
+      {showAuthModal && (
+        <AuthModal
+          user={appUser}
+          required={authRequired && !appUser}
+          onAuthenticated={(user) => {
+            setAppUser(user);
+            reloadAllUserState();
+          }}
+          onClose={() => setShowAuthModal(false)}
         />
       )}
     </div>

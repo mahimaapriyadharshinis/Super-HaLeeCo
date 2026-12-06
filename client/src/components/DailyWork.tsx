@@ -7,6 +7,7 @@ import {
   completeDailyCard,
   fetchDailyQuiz,
   answerDailyQuiz,
+  fetchSocraticHint,
 } from '../api';
 import type { DailySet, ProblemDetail, QuizItem } from '../api';
 import PixelLoader from './PixelLoader';
@@ -193,12 +194,14 @@ function QuizBox({
   answeredCorrect: boolean | undefined;
   selectedChoice: number | undefined;
   allAnswered: boolean;
-  onSelectAnswer: (item: QuizItem, optionIndex: number) => Promise<void>;
+  onSelectAnswer: (item: QuizItem, optionIndex: number, hintUsed?: boolean) => Promise<void>;
   onPrev: () => void;
   onNext: () => void;
   onFinish: () => void;
 }) {
   const [submitting, setSubmitting] = useState(false);
+  const [hint, setHint] = useState('');
+  const [hintLoading, setHintLoading] = useState(false);
   const isAnswered = answeredCorrect !== undefined || selectedChoice !== undefined;
   const isLast = index >= total - 1;
 
@@ -206,9 +209,26 @@ function QuizBox({
     if (isAnswered || submitting) return;
     setSubmitting(true);
     try {
-      await onSelectAnswer(item, optionIndex);
+      await onSelectAnswer(item, optionIndex, !!hint);
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleRequestHint() {
+    if (hintLoading || hint) return;
+    setHintLoading(true);
+    try {
+      const res = await fetchSocraticHint({
+        slug: item.slug,
+        title: item.title,
+        question: item.question,
+      });
+      setHint(res.hint);
+    } catch {
+      setHint('Focus on the loop invariant and edge-case inputs before choosing.');
+    } finally {
+      setHintLoading(false);
     }
   }
 
@@ -226,6 +246,22 @@ function QuizBox({
         <span className="lang-badge">{item.title}</span>
       </div>
       <p className="quiz-question">{item.question}</p>
+      {!isAnswered && (
+        <div className="quiz-hint-bar">
+          {hint ? (
+            <p className="hint-box">{hint}</p>
+          ) : (
+            <button
+              type="button"
+              className="pixel-btn small ghost"
+              onClick={handleRequestHint}
+              disabled={hintLoading}
+            >
+              {hintLoading ? 'Thinking…' : 'Get Hint (no spoiler)'}
+            </button>
+          )}
+        </div>
+      )}
       <div className="quiz-options">
         {item.options.map((option, i) => {
           let cls = 'quiz-option';
@@ -394,12 +430,12 @@ export default function DailyWork({
     }
   }
 
-  async function handleAnswerQuiz(item: QuizItem, optionIndex: number) {
+  async function handleAnswerQuiz(item: QuizItem, optionIndex: number, hintUsed = false) {
     setError('');
     const correct = optionIndex === item.correctIndex;
     setSelectedChoices((prev) => ({ ...prev, [item.slug]: optionIndex }));
     try {
-      const updated = await answerDailyQuiz(item.slug, correct);
+      const updated = await answerDailyQuiz(item.slug, correct, { hintUsed });
       setDailySet(updated);
       setActiveQuizIndex((prev) =>
         prev !== null ? prev : quiz.findIndex((q) => q.slug === item.slug)

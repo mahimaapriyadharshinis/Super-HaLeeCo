@@ -1825,3 +1825,36 @@ select:focus {
     font-size: 16px;
   }
 }
+
+.quiz-hint-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.hint-box {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--medium);
+  border-left: 2px solid var(--medium);
+  background: rgba(255, 210, 63, 0.06);
+}
+
+.analysis-subcard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--neon-dim);
+}
+
+.mistake-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+}

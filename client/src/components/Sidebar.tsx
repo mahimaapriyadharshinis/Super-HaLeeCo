@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import type { ProblemSummary, ActivityData, AuthStatus, LoginState } from '../api';
+import type { ProblemSummary, ActivityData, AuthStatus, LoginState, AppUser } from '../api';
 import StreakBoard from './StreakBoard';
 import ManualConnect from './ManualConnect';
 
@@ -45,6 +45,9 @@ interface Props {
   onDisconnect: () => void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
+  appUser?: AppUser | null;
+  onOpenAccount?: () => void;
+  onSignOutAccount?: () => void;
   hasOwnAiKey: boolean;
   onOpenAiKey: () => void;
   onCloseMobile?: () => void;
@@ -99,6 +102,9 @@ export default function Sidebar({
   onDisconnect,
   onExportBackup,
   onImportBackup,
+  appUser,
+  onOpenAccount,
+  onSignOutAccount,
   hasOwnAiKey,
   onOpenAiKey,
   onCloseMobile,
@@ -139,6 +145,33 @@ export default function Sidebar({
       </div>
 
       <StreakBoard activity={activity} />
+
+      {onOpenAccount && (
+        <div className="connect-status account-bar">
+          {appUser ? (
+            <>
+              <span className="connect-label">
+                Account: <span className="connect-user">@{appUser.username}</span>
+              </span>
+              <button className="pixel-btn ghost small reconnect-btn" onClick={onOpenAccount}>
+                ext token
+              </button>
+              {onSignOutAccount && (
+                <button className="pixel-btn ghost small" onClick={onSignOutAccount}>
+                  sign out
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="connect-label">Multi-user Account</span>
+              <button className="pixel-btn small reconnect-btn" onClick={onOpenAccount}>
+                Sign in / Register
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {connected ? (
         <div className="connect-status connected">

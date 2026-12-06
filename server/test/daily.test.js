@@ -14,6 +14,14 @@ vi.mock('../src/aiGenerate.js', () => ({
     correctIndex: 0,
     explanation: 'stub explanation',
   })),
+  generateVerifiedQuizQuestion: vi.fn(async ({ title }) => ({
+    question: `stub question about ${title}`,
+    options: ['A', 'B', 'C', 'D'],
+    correctIndex: 0,
+    explanation: 'stub explanation',
+    verified: true,
+  })),
+  classifyQuizErrorCategory: vi.fn(() => 'general'),
 }));
 
 const db = await import('../src/db.js');
@@ -38,7 +46,7 @@ function seedSolved(slug, title) {
 }
 
 function resetAll() {
-  db.db.exec('DELETE FROM problems; DELETE FROM daily_sets; DELETE FROM card_reviews; DELETE FROM activity; DELETE FROM app_meta;');
+  db.db.exec('DELETE FROM problems; DELETE FROM daily_sets; DELETE FROM card_reviews; DELETE FROM activity; DELETE FROM app_meta; DELETE FROM review_events; DELETE FROM users; DELETE FROM job_logs;');
 }
 
 describe('getTodaysDailySet', () => {
@@ -48,15 +56,15 @@ describe('getTodaysDailySet', () => {
     for (let i = 0; i < 10; i++) seedSolved(`problem-${i}`, `Problem ${i}`);
   });
 
-  it('returns exactly 7 cards for a fresh day', () => {
-    const set = daily.getTodaysDailySet();
+  it('returns exactly 7 cards for a fresh day', async () => {
+    const set = await daily.getTodaysDailySet();
     expect(set.slugs.length).toBe(7);
     expect(set.cards.length).toBe(7);
   });
 
-  it('returns the same set on a second call the same day', () => {
-    const first = daily.getTodaysDailySet();
-    const second = daily.getTodaysDailySet();
+  it('returns the same set on a second call the same day', async () => {
+    const first = await daily.getTodaysDailySet();
+    const second = await daily.getTodaysDailySet();
     expect(second.slugs).toEqual(first.slugs);
   });
 });
@@ -68,29 +76,29 @@ describe('addMoreDailyCards', () => {
     for (let i = 0; i < 10; i++) seedSolved(`problem-${i}`, `Problem ${i}`);
   });
 
-  it('throws before the current batch is completed', () => {
-    daily.getTodaysDailySet();
-    expect(() => daily.addMoreDailyCards()).toThrow(/finish/i);
+  it('throws before the current batch is completed', async () => {
+    await daily.getTodaysDailySet();
+    await expect(daily.addMoreDailyCards()).rejects.toThrow(/finish/i);
   });
 
-  it('appends more cards without repeating ones already given today', () => {
-    const first = daily.getTodaysDailySet();
-    for (const slug of first.slugs) daily.completeDailyCard(slug);
+  it('appends more cards without repeating ones already given today', async () => {
+    const first = await daily.getTodaysDailySet();
+    for (const slug of first.slugs) await daily.completeDailyCard(slug);
 
-    const more = daily.addMoreDailyCards();
+    const more = await daily.addMoreDailyCards();
     const firstBatch = more.slugs.slice(0, 7);
     const secondBatch = more.slugs.slice(7);
     expect(secondBatch.length).toBeGreaterThan(0);
     expect(secondBatch.some((s) => firstBatch.includes(s))).toBe(false);
   });
 
-  it('errors once the whole solved deck has been handed out for the day', () => {
-    const first = daily.getTodaysDailySet();
-    for (const slug of first.slugs) daily.completeDailyCard(slug);
-    const more = daily.addMoreDailyCards();
-    for (const slug of more.slugs.slice(7)) daily.completeDailyCard(slug);
+  it('errors once the whole solved deck has been handed out for the day', async () => {
+    const first = await daily.getTodaysDailySet();
+    for (const slug of first.slugs) await daily.completeDailyCard(slug);
+    const more = await daily.addMoreDailyCards();
+    for (const slug of more.slugs.slice(7)) await daily.completeDailyCard(slug);
 
-    expect(() => daily.addMoreDailyCards()).toThrow(/no more solved problems/i);
+    await expect(daily.addMoreDailyCards()).rejects.toThrow(/no more solved problems/i);
   });
 });
 
@@ -102,22 +110,19 @@ describe('quiz flow and points', () => {
   });
 
   it('awards a point per completed card and 2 points per correct quiz answer, exactly once each', async () => {
-    const set = daily.getTodaysDailySet();
-    for (const slug of set.slugs) daily.completeDailyCard(slug);
-    // Repeating a completion shouldn't double-award.
-    daily.completeDailyCard(set.slugs[0]);
+    const set = await daily.getTodaysDailySet();
+    for (const slug of set.slugs) await daily.completeDailyCard(slug);
+    await daily.completeDailyCard(set.slugs[0]);
 
     const quiz = await daily.getOrGenerateQuiz();
     expect(quiz.length).toBe(7);
 
-    daily.answerQuizQuestion(quiz[0].slug, true);
-    // Repeating an answer shouldn't double-award either.
-    daily.answerQuizQuestion(quiz[0].slug, true);
-    daily.answerQuizQuestion(quiz[1].slug, false);
+    await daily.answerQuizQuestion(quiz[0].slug, true);
+    await daily.answerQuizQuestion(quiz[0].slug, true);
+    await daily.answerQuizQuestion(quiz[1].slug, false);
 
     const activity = db.getActivity(1);
     const today = activity.series[activity.series.length - 1];
-    // 7 cards * 1pt + 1 correct answer * 2pt = 9
     expect(today.points).toBe(9);
     expect(today.count).toBe(7);
     expect(activity.currentStreak).toBe(1);
@@ -130,16 +135,16 @@ describe('edge cases and cleanup', () => {
     resetAll();
   });
 
-  it('rebuilds today set if problems are added after an empty initial check', () => {
-    const emptySet = daily.getTodaysDailySet();
+  it('rebuilds today set if problems are added after an empty initial check', async () => {
+    const emptySet = await daily.getTodaysDailySet();
     expect(emptySet.slugs).toEqual([]);
 
     seedSolved('two-sum', 'Two Sum');
-    const populated = daily.getTodaysDailySet();
+    const populated = await daily.getTodaysDailySet();
     expect(populated.slugs).toEqual(['two-sum']);
   });
 
-  it('falls back to non-own cards when no own solves exist', () => {
+  it('falls back to non-own cards when no own solves exist', async () => {
     db.upsertProblem({
       slug: 'demo-card',
       questionId: '1',
@@ -156,20 +161,20 @@ describe('edge cases and cleanup', () => {
       source: 'ai',
     });
 
-    const set = daily.getTodaysDailySet();
+    const set = await daily.getTodaysDailySet();
     expect(set.slugs).toEqual(['demo-card']);
   });
 
-  it('cleans up daily_sets and card_reviews when deleting a problem', () => {
+  it('cleans up daily_sets and card_reviews when deleting a problem', async () => {
     seedSolved('keep-me', 'Keep Me');
     seedSolved('delete-me', 'Delete Me');
-    const set = daily.getTodaysDailySet();
+    const set = await daily.getTodaysDailySet();
     expect(set.slugs.length).toBe(2);
 
     db.updateCardSrs('delete-me', { easeFactor: 2.5, intervalDays: 1, reps: 1, dueDate: '2026-03-02' }, '2026-03-01');
     db.deleteProblem('delete-me');
 
-    const after = daily.getTodaysDailySet();
+    const after = await daily.getTodaysDailySet();
     expect(after.slugs).toEqual(['keep-me']);
     expect(db.getCardSrsMap().has('delete-me')).toBe(false);
   });
@@ -223,25 +228,21 @@ describe('SM-2 rotation over multiple days', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-01T12:00:00Z'));
 
-    let set = daily.getTodaysDailySet();
+    let set = await daily.getTodaysDailySet();
     expect(set.slugs.length).toBe(7);
-    for (const slug of set.slugs) daily.completeDailyCard(slug);
+    for (const slug of set.slugs) await daily.completeDailyCard(slug);
     const quiz = await daily.getOrGenerateQuiz();
-    for (const q of quiz) daily.answerQuizQuestion(q.slug, true);
+    for (const q of quiz) await daily.answerQuizQuestion(q.slug, true);
 
-    // First correct rep -> 1-day interval. The very next day it's due again.
     vi.setSystemTime(new Date('2026-03-02T12:00:00Z'));
-    set = daily.getTodaysDailySet();
+    set = await daily.getTodaysDailySet();
     expect(set.slugs.length).toBe(7);
-    for (const slug of set.slugs) daily.completeDailyCard(slug);
+    for (const slug of set.slugs) await daily.completeDailyCard(slug);
     const quiz2 = await daily.getOrGenerateQuiz();
-    for (const q of quiz2) daily.answerQuizQuestion(q.slug, true);
+    for (const q of quiz2) await daily.answerQuizQuestion(q.slug, true);
 
-    // Second correct rep -> 6-day interval, due 2026-03-08. With only 7
-    // cards total and none due, pickDailySlugs should still fall back to a
-    // full 7-card set instead of coming up short.
     vi.setSystemTime(new Date('2026-03-03T12:00:00Z'));
-    set = daily.getTodaysDailySet();
+    set = await daily.getTodaysDailySet();
     expect(set.slugs.length).toBe(7);
 
     vi.useRealTimers();
@@ -249,22 +250,19 @@ describe('SM-2 rotation over multiple days', () => {
 
   it('never repeats any question until a full cycle of the entire deck is done, even after wrong quiz answers', async () => {
     resetAll();
-    // 17 questions -> Cycle 1 needs 7 + 7 + 3 = 17 distinct questions before any repeat.
     for (let i = 0; i < 17; i++) seedSolved(`cycle-${i}`, `Cycle ${i}`);
 
     vi.useFakeTimers();
 
-    // Day 1: 7 cards, all answered WRONG in quiz (due immediately on Day 2 under SM-2)
     vi.setSystemTime(new Date('2026-04-01T12:00:00Z'));
-    const day1 = daily.getTodaysDailySet();
+    const day1 = await daily.getTodaysDailySet();
     expect(day1.slugs.length).toBe(7);
-    for (const slug of day1.slugs) daily.completeDailyCard(slug);
+    for (const slug of day1.slugs) await daily.completeDailyCard(slug);
     const quiz1 = await daily.getOrGenerateQuiz();
-    for (const q of quiz1) daily.answerQuizQuestion(q.slug, false);
+    for (const q of quiz1) await daily.answerQuizQuestion(q.slug, false);
 
-    // Day 2: 7 completely different cards (no repeats from Day 1 despite Day 1 being due)
     vi.setSystemTime(new Date('2026-04-02T12:00:00Z'));
-    const day2 = daily.getTodaysDailySet();
+    const day2 = await daily.getTodaysDailySet();
     expect(day2.slugs.length).toBe(7);
     const seen = new Set(day1.slugs);
     for (const slug of day2.slugs) {
@@ -272,10 +270,8 @@ describe('SM-2 rotation over multiple days', () => {
       seen.add(slug);
     }
 
-    // Day 3: first 3 cards MUST be the final 3 unseen problems to finish Cycle 1 (17/17),
-    // and only the remaining 4 slots start Cycle 2 (without repeating any of Day 3's own cards).
     vi.setSystemTime(new Date('2026-04-03T12:00:00Z'));
-    const day3 = daily.getTodaysDailySet();
+    const day3 = await daily.getTodaysDailySet();
     expect(day3.slugs.length).toBe(7);
     const remainingForCycle1 = day3.slugs.slice(0, 3);
     for (const slug of remainingForCycle1) {
@@ -284,13 +280,11 @@ describe('SM-2 rotation over multiple days', () => {
     }
     expect(seen.size).toBe(17);
 
-    // Cycle 2 starts with the 4 overflow cards from Day 3, and Day 4 + Day 5 finish the
-    // remaining 13 cards of Cycle 2 with zero repeats within Cycle 2.
     const cycle2Seen = new Set(day3.slugs.slice(3));
     expect(cycle2Seen.size).toBe(4);
 
     vi.setSystemTime(new Date('2026-04-04T12:00:00Z'));
-    const day4 = daily.getTodaysDailySet();
+    const day4 = await daily.getTodaysDailySet();
     expect(day4.slugs.length).toBe(7);
     for (const slug of day4.slugs) {
       expect(cycle2Seen.has(slug)).toBe(false);
@@ -299,7 +293,7 @@ describe('SM-2 rotation over multiple days', () => {
     expect(cycle2Seen.size).toBe(11);
 
     vi.setSystemTime(new Date('2026-04-05T12:00:00Z'));
-    const day5 = daily.getTodaysDailySet();
+    const day5 = await daily.getTodaysDailySet();
     expect(day5.slugs.length).toBe(7);
     for (const slug of day5.slugs.slice(0, 6)) {
       expect(cycle2Seen.has(slug)).toBe(false);

@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
-import { fetchAnalysis } from '../api';
-import type { TopicAnalysis } from '../api';
+import {
+  fetchAnalysis,
+  fetchMistakeAnalysis,
+  fetchRetentionModel,
+  type MistakeAnalysis,
+  type RetentionModelResponse,
+  type TopicAnalysis,
+} from '../api';
 import PixelLoader from './PixelLoader';
 
 export default function AnalysisView() {
   const [data, setData] = useState<TopicAnalysis | null>(null);
+  const [mistakes, setMistakes] = useState<MistakeAnalysis | null>(null);
+  const [retention, setRetention] = useState<RetentionModelResponse | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -16,6 +24,19 @@ export default function AnalysisView() {
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load analysis');
       });
+
+    fetchMistakeAnalysis?.()
+      ?.then((res) => {
+        if (!cancelled) setMistakes(res);
+      })
+      .catch(() => {});
+
+    fetchRetentionModel?.()
+      ?.then((res) => {
+        if (!cancelled) setRetention(res);
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
@@ -59,6 +80,62 @@ export default function AnalysisView() {
           </div>
         ))}
       </div>
+
+      {mistakes && mistakes.totalReviews > 0 && (
+        <div className="analysis-subcard">
+          <h3 className="analysis-subheading">Mistake Patterns &amp; Hint Impact</h3>
+          <div className="analysis-summary">
+            {mistakes.totalReviews} quiz reviews &middot;{' '}
+            {mistakes.overallAccuracy !== null
+              ? `${Math.round(mistakes.overallAccuracy * 100)}% accuracy`
+              : '—'}
+            {mistakes.hintEvaluation.delta !== null && (
+              <>
+                {' '}
+                &middot; Hint impact:{' '}
+                {mistakes.hintEvaluation.delta >= 0 ? '+' : ''}
+                {Math.round(mistakes.hintEvaluation.delta * 100)}%
+              </>
+            )}
+          </div>
+          {mistakes.patterns.length > 0 ? (
+            <ul className="mistake-list">
+              {mistakes.patterns.map((p) => (
+                <li key={`${p.topic}-${p.errorCategory}`}>{p.summary}</li>
+              ))}
+            </ul>
+          ) : (
+            <div className="analysis-summary">No recurring mistake patterns detected yet.</div>
+          )}
+        </div>
+      )}
+
+      {retention && (
+        <div className="analysis-subcard">
+          <h3 className="analysis-subheading">7-Day Retention Predictor (Logistic Regression)</h3>
+          {retention.model.trained && retention.model.metrics ? (
+            <>
+              <div className="analysis-summary">
+                Trained on {retention.model.sampleCount} reviews &middot; Test Acc{' '}
+                {Math.round(retention.model.metrics.accuracy * 100)}% (AUC{' '}
+                {retention.model.metrics.rocAuc}) vs Majority Baseline{' '}
+                {Math.round((retention.model.baselines?.majority.accuracy || 0) * 100)}%
+              </div>
+              {retention.cardPredictions.length > 0 && (
+                <div className="tag-row analysis-all-tags">
+                  {retention.cardPredictions.slice(0, 8).map((c) => (
+                    <span key={c.slug} className="tag-chip">
+                      {c.title}: {c.recallProb7d !== null ? `${Math.round(c.recallProb7d * 100)}%` : '—'}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="analysis-summary">{retention.model.reason}</div>
+          )}
+        </div>
+      )}
 
       {data.allTags.length > 0 && (
         <>

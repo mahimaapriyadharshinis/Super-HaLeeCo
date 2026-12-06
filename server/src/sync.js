@@ -1,5 +1,5 @@
 import { fetchSubmissionPage, fetchSubmissionDetails } from './leetcodeClient.js';
-import { upsertProblem, getSubmissionIdForSlug } from './db.js';
+import { upsertProblem, getSubmissionIdForSlug, DEFAULT_USER_ID } from './store.js';
 
 const PAGE_SIZE = 20;
 const REQUEST_DELAY_MS = 250;
@@ -73,6 +73,7 @@ export async function runSync(optionsOrProgress) {
     excludeSlugs = [],
     batchLimit = Infinity,
     persist = true,
+    userId = DEFAULT_USER_ID,
   } = opts;
 
   const latestBySlug = await collectLatestAcceptedSubmissions(onProgress, credentials);
@@ -88,7 +89,7 @@ export async function runSync(optionsOrProgress) {
   for (const [slug, sub] of latestBySlug) {
     i += 1;
     const knownSubmissionId = persist
-      ? getSubmissionIdForSlug(slug)
+      ? await getSubmissionIdForSlug(slug, userId)
       : (knownSubmissions?.[slug] ?? null);
     if (knownSubmissionId === String(sub.id) || excluded.has(slug)) {
       skipped += 1;
@@ -130,10 +131,13 @@ export async function runSync(optionsOrProgress) {
       const problem = normalizeSyncedProblem(item.sub, details);
 
       if (persist) {
-        upsertProblem({
-          ...problem,
-          tags: JSON.stringify(problem.tags),
-        });
+        await upsertProblem(
+          {
+            ...problem,
+            tags: JSON.stringify(problem.tags),
+          },
+          userId
+        );
       } else {
         syncedProblems.push(problem);
       }
