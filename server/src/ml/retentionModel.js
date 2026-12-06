@@ -107,7 +107,10 @@ export function trainLogisticRegression(events, { lr = 0.25, epochs = 1000, l2 =
     };
   }
 
-  const rawRows = events.map((ev) => ({
+  const chronological = [...events].sort(
+    (a, b) => Number(a.reviewedAt || 0) - Number(b.reviewedAt || 0)
+  );
+  const rawRows = chronological.map((ev) => ({
     x: extractFeatures(ev),
     y: ev.correct ? 1 : 0,
     intervalBefore: Number(ev.intervalBefore || 0),
@@ -178,6 +181,7 @@ export function trainLogisticRegression(events, { lr = 0.25, epochs = 1000, l2 =
 
   return {
     trained: true,
+    splitStrategy: 'chronological-80-20',
     sampleCount: rawRows.length,
     trainCount: train.length,
     testCount: evalSet.length,

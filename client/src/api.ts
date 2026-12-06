@@ -167,6 +167,22 @@ export interface MistakeAnalysis {
     noHintAccuracy: number | null;
     delta: number | null;
   };
+  codingAttempts?: {
+    totalAttempts: number;
+    failedAttempts: number;
+    acceptRate: number | null;
+    byStatus: { status: string; count: number }[];
+    topStruggledProblems: {
+      slug: string;
+      title: string;
+      totalAttempts: number;
+      failedAttempts: number;
+      failRate: number;
+      topStatus: string;
+      struggleScore: number;
+    }[];
+    struggleByTopic: { topic: string; total: number; failed: number; failRate: number }[];
+  };
 }
 
 export interface RetentionMetrics {

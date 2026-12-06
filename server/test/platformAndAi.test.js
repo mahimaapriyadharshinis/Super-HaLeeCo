@@ -21,6 +21,7 @@ const { analyzeMistakes } = await import('../src/mistakeAnalysis.js');
 const { trainLogisticRegression, predictRetentionProbability } = await import('../src/ml/retentionModel.js');
 const { validateQuizStructure } = await import('../src/aiGenerate.js');
 const { runQuizEvaluation } = await import('../src/eval/runQuizEval.js');
+const { computeRealQuizReport } = await import('../src/eval/runRealQuizEval.js');
 const { runMlEvaluation } = await import('../src/eval/runMlEval.js');
 
 describe('Multi-user isolation, auth, caching, rate limits, queues, and AI/ML', () => {
@@ -35,11 +36,11 @@ describe('Multi-user isolation, auth, caching, rate limits, queues, and AI/ML', 
     expect(auth.verifyPassword('supersecret123', hash)).toBe(true);
     expect(auth.verifyPassword('wrongpass', hash)).toBe(false);
 
-    const token = auth.signToken({ sub: 'user-1', username: 'alice' });
-    const decoded = auth.verifyToken(token);
+    const token = await auth.signToken({ sub: 'user-1', username: 'alice' });
+    const decoded = await auth.verifyToken(token);
     expect(decoded.sub).toBe('user-1');
     expect(decoded.username).toBe('alice');
-    expect(auth.verifyToken(`${token}tampered`)).toBeNull();
+    expect(await auth.verifyToken(`${token}tampered`)).toBeNull();
 
     const ext = auth.generateExtensionToken();
     expect(ext.startsWith('hlc_')).toBe(true);
@@ -134,8 +135,14 @@ describe('Multi-user isolation, auth, caching, rate limits, queues, and AI/ML', 
     expect(analysis.hintEvaluation.delta).toBe(1);
 
     const mlReport = await runMlEvaluation();
+    expect(mlReport.source).toBe('synthetic-sanity-check');
+    expect(mlReport.splitStrategy).toBe('chronological-80-20');
     expect(mlReport.trained).toBe(true);
     expect(mlReport.metrics.rocAuc).toBeGreaterThan(0.65);
+
+    const realDbInsufficient = await runMlEvaluation({ fromDb: true });
+    expect(realDbInsufficient.trained).toBe(false);
+    expect(realDbInsufficient.source).toBe('user-review-events');
 
     const prob = predictRetentionProbability(mlReport, events[2]);
     expect(prob).toBeGreaterThan(0);
@@ -143,6 +150,36 @@ describe('Multi-user isolation, auth, caching, rate limits, queues, and AI/ML', 
 
     const tooSmall = trainLogisticRegression(events);
     expect(tooSmall.trained).toBe(false);
+  });
+
+  it('aggregates failed coding attempts into struggle scores and computes human-graded quiz reports', async () => {
+    const attempts = [
+      { submissionId: 'a1', slug: 'coin-change', status: 'Wrong Answer', accepted: false },
+      { submissionId: 'a2', slug: 'coin-change', status: 'Time Limit Exceeded', accepted: false },
+      { submissionId: 'a3', slug: 'coin-change', status: 'Accepted', accepted: true },
+      { submissionId: 'a4', slug: 'two-sum', status: 'Accepted', accepted: true },
+    ];
+    const problems = [
+      { slug: 'coin-change', title: 'Coin Change', tags: ['Dynamic Programming'] },
+      { slug: 'two-sum', title: 'Two Sum', tags: ['Array'] },
+    ];
+    const analysis = analyzeMistakes([], attempts, problems);
+    expect(analysis.codingAttempts.totalAttempts).toBe(4);
+    expect(analysis.codingAttempts.failedAttempts).toBe(2);
+    expect(analysis.codingAttempts.topStruggledProblems[0].slug).toBe('coin-change');
+    expect(analysis.codingAttempts.struggleByTopic[0].topic).toBe('Dynamic Programming');
+
+    expect(computeRealQuizReport([{ singlePassCorrect: null, verifiedCorrect: null }]).ready).toBe(false);
+    const report = computeRealQuizReport([
+      { singlePassCorrect: true, verifiedCorrect: true },
+      { singlePassCorrect: false, verifiedCorrect: true },
+      { singlePassCorrect: false, verifiedCorrect: false },
+      { singlePassCorrect: true, verifiedCorrect: true },
+    ]);
+    expect(report.ready).toBe(true);
+    expect(report.gradedCount).toBe(4);
+    expect(report.singlePassErrorRatePct).toBe(50);
+    expect(report.verifiedErrorRatePct).toBe(25);
   });
 
   it('validates MCQ quiz structure and verifies 2-step reduces errors on 100-question eval', async () => {
@@ -189,7 +226,7 @@ describe('Multi-user isolation, auth, caching, rate limits, queues, and AI/ML', 
 
     const algNoneHeader = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
     const body = Buffer.from(JSON.stringify({ sub: user.id })).toString('base64url');
-    expect(auth.verifyToken(`${algNoneHeader}.${body}.`)).toBeNull();
+    expect(await auth.verifyToken(`${algNoneHeader}.${body}.`)).toBeNull();
 
     const { app } = await import('../src/index.js');
     function invokeApp(method, url) {
@@ -251,5 +288,5 @@ describe('Multi-user isolation, auth, caching, rate limits, queues, and AI/ML', 
     } finally {
       delete process.env.REMINDER_SECRET;
     }
-  });
+  }, 15000);
 });

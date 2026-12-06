@@ -1,5 +1,10 @@
 import { fetchSubmissionPage, fetchSubmissionDetails } from './leetcodeClient.js';
-import { upsertProblem, getSubmissionIdForSlug, DEFAULT_USER_ID } from './store.js';
+import {
+  upsertProblem,
+  getSubmissionIdForSlug,
+  recordSubmissionAttempts,
+  DEFAULT_USER_ID,
+} from './store.js';
 
 const PAGE_SIZE = 20;
 const REQUEST_DELAY_MS = 250;
@@ -9,11 +14,13 @@ function sleep(ms) {
 }
 
 /**
- * Walks the user's submission history (newest first) and keeps the most
- * recent Accepted submission per problem slug.
+ * Walks the user's submission history (newest first), keeping the most recent
+ * Accepted submission per problem slug for flashcard sync plus all attempts
+ * (including Wrong Answer / TLE / Runtime Error) for struggle analysis.
  */
-async function collectLatestAcceptedSubmissions(onProgress, credentials) {
+async function collectSubmissions(onProgress, credentials) {
   const bySlug = new Map();
+  const allAttempts = [];
   let offset = 0;
   let lastKey = null;
   let hasNext = true;
@@ -23,7 +30,17 @@ async function collectLatestAcceptedSubmissions(onProgress, credentials) {
     const page = await fetchSubmissionPage(offset, PAGE_SIZE, lastKey, credentials);
     pagesFetched += 1;
     for (const sub of page.submissions) {
-      if (sub.statusDisplay === 'Accepted' && !bySlug.has(sub.titleSlug)) {
+      const status = sub.statusDisplay || 'Unknown';
+      const accepted = status === 'Accepted';
+      allAttempts.push({
+        submissionId: String(sub.id),
+        slug: sub.titleSlug,
+        status,
+        accepted,
+        lang: sub.lang || '',
+        submittedAt: Number(sub.timestamp || 0),
+      });
+      if (accepted && !bySlug.has(sub.titleSlug)) {
         bySlug.set(sub.titleSlug, sub);
       }
     }
@@ -34,7 +51,7 @@ async function collectLatestAcceptedSubmissions(onProgress, credentials) {
     if (hasNext) await sleep(REQUEST_DELAY_MS);
   }
 
-  return bySlug;
+  return { latestBySlug: bySlug, allAttempts };
 }
 
 function normalizeSyncedProblem(sub, details) {
@@ -76,7 +93,10 @@ export async function runSync(optionsOrProgress) {
     userId = DEFAULT_USER_ID,
   } = opts;
 
-  const latestBySlug = await collectLatestAcceptedSubmissions(onProgress, credentials);
+  const { latestBySlug, allAttempts } = await collectSubmissions(onProgress, credentials);
+  if (persist && allAttempts.length > 0) {
+    await recordSubmissionAttempts(allAttempts, userId);
+  }
   const excluded = new Set(excludeSlugs);
 
   let updated = 0;
@@ -158,10 +178,12 @@ export async function runSync(optionsOrProgress) {
 
   return {
     totalAccepted: latestBySlug.size,
+    totalAttempts: allAttempts.length,
+    failedAttempts: allAttempts.filter((a) => !a.accepted).length,
     updated,
     skipped,
     remaining: totalPending - batch.length,
     unavailableSlugs,
-    ...(persist ? {} : { syncedProblems }),
+    ...(persist ? {} : { syncedProblems, attempts: allAttempts }),
   };
 }

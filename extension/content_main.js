@@ -47,31 +47,50 @@
         cloned
           .json()
           .then(async (data) => {
-            if (data?.state === 'SUCCESS' && data?.status_msg === 'Accepted' && !capturedIds.has(subId)) {
+            if (data?.state === 'SUCCESS' && data?.status_msg && !capturedIds.has(subId)) {
               capturedIds.add(subId);
-              const details = await fetchSubmissionDetails(subId);
-              const q = details?.question;
-              const slug = q?.titleSlug || getSlugFromLocation();
-              if (!slug) return;
-              window.postMessage(
-                {
-                  type: 'HALEECO_ACCEPTED_SUBMISSION',
-                  payload: {
-                    slug,
-                    questionId: q?.questionId ?? null,
-                    title: q?.title || slug,
-                    difficulty: q?.difficulty || 'Medium',
-                    tags: Array.isArray(q?.topicTags) ? q.topicTags.map((t) => t.name) : [],
-                    contentHtml: q?.content || '',
-                    code: details?.code || data?.code || '',
-                    lang: details?.lang?.verboseName || details?.lang?.name || data?.pretty_lang || 'plaintext',
-                    submissionId: subId,
-                    submittedAt: Number(details?.timestamp || Math.floor(Date.now() / 1000)),
-                    platform: 'leetcode',
+              if (data.status_msg === 'Accepted') {
+                const details = await fetchSubmissionDetails(subId);
+                const q = details?.question;
+                const slug = q?.titleSlug || getSlugFromLocation();
+                if (!slug) return;
+                window.postMessage(
+                  {
+                    type: 'HALEECO_ACCEPTED_SUBMISSION',
+                    payload: {
+                      slug,
+                      questionId: q?.questionId ?? null,
+                      title: q?.title || slug,
+                      difficulty: q?.difficulty || 'Medium',
+                      tags: Array.isArray(q?.topicTags) ? q.topicTags.map((t) => t.name) : [],
+                      contentHtml: q?.content || '',
+                      code: details?.code || data?.code || '',
+                      lang: details?.lang?.verboseName || details?.lang?.name || data?.pretty_lang || 'plaintext',
+                      submissionId: subId,
+                      submittedAt: Number(details?.timestamp || Math.floor(Date.now() / 1000)),
+                      platform: 'leetcode',
+                    },
                   },
-                },
-                window.location.origin
-              );
+                  window.location.origin
+                );
+              } else {
+                const slug = getSlugFromLocation();
+                if (!slug) return;
+                window.postMessage(
+                  {
+                    type: 'HALEECO_SUBMISSION_ATTEMPT',
+                    payload: {
+                      slug,
+                      submissionId: subId,
+                      status: String(data.status_msg),
+                      accepted: false,
+                      lang: data?.pretty_lang || data?.lang || 'plaintext',
+                      submittedAt: Math.floor(Date.now() / 1000),
+                    },
+                  },
+                  window.location.origin
+                );
+              }
             }
           })
           .catch(() => {});

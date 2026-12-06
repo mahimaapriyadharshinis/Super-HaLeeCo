@@ -1,6 +1,13 @@
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
 import { trainLogisticRegression } from '../ml/retentionModel.js';
 import * as store from '../store.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+if (process.env.NODE_ENV !== 'test') {
+  dotenv.config({ path: path.join(__dirname, '..', '..', '..', '.env') });
+}
 
 // Deterministic pseudo-random generator for reproducible benchmark evaluation
 function mulberry32(seed) {
@@ -58,27 +65,49 @@ export function buildSyntheticReviewDataset(count = 240, seed = 42) {
   return events;
 }
 
-export async function runMlEvaluation({ fromDb = false } = {}) {
-  let events;
-  let source = 'synthetic-spaced-repetition-benchmark';
+export async function runMlEvaluation({ fromDb = false, userId = store.DEFAULT_USER_ID } = {}) {
   if (fromDb) {
-    const real = await store.listReviewEvents();
-    if (real.length >= 20) {
-      events = real;
-      source = 'user-review-events';
+    const real = await store.listReviewEvents(userId);
+    if (real.length < 20) {
+      return {
+        source: 'user-review-events',
+        trained: false,
+        sampleCount: real.length,
+        statisticallyReliable: false,
+        reason: `Need at least 20 real review events to run --from-db evaluation (>= 200 recommended; currently ${real.length}).`,
+      };
     }
-  }
-  if (!events) {
-    events = buildSyntheticReviewDataset(240, 42);
+    const result = trainLogisticRegression(real);
+    const auc = result.metrics?.rocAuc ?? 0;
+    const sm2Auc = result.baselines?.sm2Heuristic?.rocAuc ?? 0;
+    return {
+      source: 'user-review-events',
+      statisticallyReliable: real.length >= 200,
+      beatsSm2OnAuc: auc > sm2Auc,
+      note:
+        real.length < 200
+          ? 'Sample size is under 200 reviews — holdout metrics are noisy and should not be treated as conclusive.'
+          : auc > sm2Auc
+            ? 'Model outperformed SM-2 rule baseline on chronological holdout.'
+            : 'Model did not beat SM-2 rule baseline on chronological holdout.',
+      ...result,
+    };
   }
 
+  const events = buildSyntheticReviewDataset(240, 42);
   const result = trainLogisticRegression(events);
-  return { source, ...result };
+  return {
+    source: 'synthetic-sanity-check',
+    note: 'Synthetic sanity check only (hardcoded logit data) — verifies training recovers a known signal, not real user generalization.',
+    ...result,
+  };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const fromDb = process.argv.includes('--from-db');
-  const report = await runMlEvaluation({ fromDb });
+  const userArg = process.argv.find((a) => a.startsWith('--user='));
+  const userId = userArg ? userArg.split('=')[1] : store.DEFAULT_USER_ID;
+  const report = await runMlEvaluation({ fromDb, userId });
   console.log(JSON.stringify(report, null, 2));
   if (!report.trained) process.exitCode = 1;
 }

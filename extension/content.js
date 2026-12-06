@@ -11,6 +11,10 @@ window.addEventListener('message', (event) => {
   if (event.source !== window) return;
   if (event.data?.type === 'HALEECO_ACCEPTED_SUBMISSION' && event.data.payload) {
     sendCapture(event.data.payload);
+  } else if (event.data?.type === 'HALEECO_SUBMISSION_ATTEMPT' && event.data.payload) {
+    chrome.runtime.sendMessage({ type: 'RECORD_ATTEMPT', payload: event.data.payload }, () => {
+      void chrome.runtime.lastError;
+    });
   }
 });
 

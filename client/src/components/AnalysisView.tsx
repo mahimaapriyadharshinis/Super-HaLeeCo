@@ -110,6 +110,31 @@ export default function AnalysisView() {
         </div>
       )}
 
+      {mistakes && mistakes.codingAttempts && mistakes.codingAttempts.totalAttempts > 0 && (
+        <div className="analysis-subcard">
+          <h3 className="analysis-subheading">Coding Attempts &amp; Struggle Score</h3>
+          <div className="analysis-summary">
+            {mistakes.codingAttempts.totalAttempts} submissions &middot;{' '}
+            {mistakes.codingAttempts.failedAttempts} failed (
+            {mistakes.codingAttempts.acceptRate !== null
+              ? `${Math.round(mistakes.codingAttempts.acceptRate * 100)}% accepted`
+              : '—'}
+            )
+          </div>
+          {mistakes.codingAttempts.topStruggledProblems.length > 0 ? (
+            <ul className="mistake-list">
+              {mistakes.codingAttempts.topStruggledProblems.slice(0, 5).map((p) => (
+                <li key={p.slug}>
+                  {p.title}: {p.failedAttempts}/{p.totalAttempts} failed (mostly {p.topStatus})
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="analysis-summary">No failed attempts recorded yet.</div>
+          )}
+        </div>
+      )}
+
       {retention && (
         <div className="analysis-subcard">
           <h3 className="analysis-subheading">7-Day Retention Predictor (Logistic Regression)</h3>

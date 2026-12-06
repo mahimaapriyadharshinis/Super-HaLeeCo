@@ -76,4 +76,40 @@ describe('runSync resilience and batching', () => {
     expect(summary.updated).toBe(1);
     expect(summary.remaining).toBe(1);
   });
+
+  it('retains failed coding attempts alongside Accepted submissions', async () => {
+    mockFetchPage.mockResolvedValue({
+      hasNext: false,
+      lastKey: null,
+      submissions: [
+        { id: '201', statusDisplay: 'Accepted', lang: 'python3', timestamp: '2002', titleSlug: 'two-sum', title: 'Two Sum' },
+        { id: '202', statusDisplay: 'Wrong Answer', lang: 'python3', timestamp: '2001', titleSlug: 'two-sum', title: 'Two Sum' },
+        { id: '203', statusDisplay: 'Time Limit Exceeded', lang: 'python3', timestamp: '2000', titleSlug: 'two-sum', title: 'Two Sum' },
+      ],
+    });
+    mockFetchDetails.mockResolvedValue({
+      code: 'print(1)',
+      lang: { name: 'python3', verboseName: 'Python3' },
+      question: {
+        questionId: '1',
+        title: 'Two Sum',
+        titleSlug: 'two-sum',
+        content: '<p>sum</p>',
+        difficulty: 'Easy',
+        exampleTestcases: '',
+        sampleTestCase: '',
+        topicTags: [{ name: 'Array' }],
+      },
+    });
+
+    const summary = await runSync({ persist: false });
+    expect(summary.totalAccepted).toBe(1);
+    expect(summary.totalAttempts).toBe(3);
+    expect(summary.failedAttempts).toBe(2);
+    expect(summary.attempts.map((a) => a.status)).toEqual([
+      'Accepted',
+      'Wrong Answer',
+      'Time Limit Exceeded',
+    ]);
+  });
 });

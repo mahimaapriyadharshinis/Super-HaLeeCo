@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { SignJWT, jwtVerify } from 'jose';
 
 const COOKIE_NAME = 'haleeco_token';
 const TOKEN_TTL_SEC = 7 * 24 * 60 * 60;
@@ -75,39 +76,27 @@ export function verifyPassword(password, storedHash) {
   }
 }
 
-function base64UrlEncode(input) {
-  return Buffer.from(input).toString('base64url');
+function getJwtKeyBytes() {
+  return new TextEncoder().encode(getSecret());
 }
 
-function base64UrlDecode(input) {
-  return Buffer.from(input, 'base64url').toString('utf8');
+export async function signToken(payload, ttlSec = TOKEN_TTL_SEC) {
+  const { sub, ...claims } = payload || {};
+  const jwt = new SignJWT(claims)
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuedAt()
+    .setExpirationTime(`${ttlSec}s`);
+  if (sub !== undefined) jwt.setSubject(String(sub));
+  return jwt.sign(getJwtKeyBytes());
 }
 
-export function signToken(payload, ttlSec = TOKEN_TTL_SEC) {
-  const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const now = Math.floor(Date.now() / 1000);
-  const body = base64UrlEncode(JSON.stringify({ ...payload, iat: now, exp: now + ttlSec }));
-  const data = `${header}.${body}`;
-  const sig = crypto.createHmac('sha256', getSecret()).update(data).digest('base64url');
-  return `${data}.${sig}`;
-}
-
-export function verifyToken(token) {
+export async function verifyToken(token) {
   if (!token || typeof token !== 'string') return null;
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-  const [header, body, sig] = parts;
-  const data = `${header}.${body}`;
-  const expected = crypto.createHmac('sha256', getSecret()).update(data).digest('base64url');
-  const a = Buffer.from(sig);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   try {
-    const headerObj = JSON.parse(base64UrlDecode(header));
-    if (headerObj?.alg !== 'HS256') return null;
-    const parsed = JSON.parse(base64UrlDecode(body));
-    if (parsed.exp && parsed.exp < Math.floor(Date.now() / 1000)) return null;
-    return parsed;
+    const { payload } = await jwtVerify(token, getJwtKeyBytes(), {
+      algorithms: ['HS256'],
+    });
+    return payload;
   } catch {
     return null;
   }

@@ -93,7 +93,7 @@ export async function runQuizEvaluation({ live = false, limit = 100 } = {}) {
   const twoStepErrorRate = Math.round(((total - twoStepCorrect) / total) * 1000) / 10;
 
   return {
-    mode: live && process.env.GEMINI_API_KEY ? 'live-gemini' : 'offline-benchmark',
+    mode: live && process.env.GEMINI_API_KEY ? 'live-gemini' : 'offline-verifier-unit-check',
     totalQuestions: total,
     singlePassAccuracyPct: Math.round((singlePassCorrect / total) * 1000) / 10,
     singlePassErrorRatePct: singlePassErrorRate,

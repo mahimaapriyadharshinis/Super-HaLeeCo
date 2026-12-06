@@ -130,6 +130,12 @@ export async function recordReviewEvent(event, userId = DEFAULT_USER_ID) {
 export async function listReviewEvents(userId = DEFAULT_USER_ID) {
   return backend().listReviewEvents(userId);
 }
+export async function recordSubmissionAttempts(attempts, userId = DEFAULT_USER_ID) {
+  return backend().recordSubmissionAttempts(attempts, userId);
+}
+export async function listSubmissionAttempts(userId = DEFAULT_USER_ID) {
+  return backend().listSubmissionAttempts(userId);
+}
 
 export async function saveJobRecord(record) {
   return backend().saveJobRecord(record);

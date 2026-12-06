@@ -1,9 +1,16 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fetchCompanyFileList } from '../src/companyTagsClient.js';
 
 describe('companyTagsClient', () => {
-  afterEach(() => {
+  const originalGithubToken = process.env.GITHUB_TOKEN;
+
+  beforeEach(() => {
     delete process.env.GITHUB_TOKEN;
+  });
+
+  afterEach(() => {
+    if (originalGithubToken === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = originalGithubToken;
   });
 
   it('fetches company filenames from github.com HTML without hitting api.github.com rate limits', async () => {

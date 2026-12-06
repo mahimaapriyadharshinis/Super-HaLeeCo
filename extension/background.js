@@ -44,6 +44,25 @@ async function postSubmission(payload) {
   return saved;
 }
 
+async function postAttempt(payload) {
+  const { apiUrl = 'https://haleeco.onrender.com', extensionToken = '' } =
+    await chrome.storage.sync.get(['apiUrl', 'extensionToken']);
+
+  const base = validateApiBaseUrl(apiUrl);
+  if (!base || !extensionToken) return null;
+
+  const res = await fetch(`${base}/api/submissions/attempt`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      Authorization: `Bearer ${extensionToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'CAPTURE_SUBMISSION') {
     postSubmission(msg.payload)
@@ -58,6 +77,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         });
         sendResponse({ ok: false, error: err.message });
       });
+    return true;
+  }
+  if (msg?.type === 'RECORD_ATTEMPT') {
+    postAttempt(msg.payload)
+      .then((saved) => sendResponse({ ok: true, saved }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
 });

@@ -136,6 +136,18 @@ export async function ensurePgSchema() {
       sent_at BIGINT NOT NULL,
       PRIMARY KEY (user_id, date)
     );
+
+    CREATE TABLE IF NOT EXISTS submission_attempts (
+      user_id TEXT NOT NULL,
+      submission_id TEXT NOT NULL,
+      slug TEXT NOT NULL,
+      status TEXT NOT NULL,
+      accepted BOOLEAN NOT NULL DEFAULT FALSE,
+      lang TEXT,
+      submitted_at BIGINT NOT NULL,
+      PRIMARY KEY (user_id, submission_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_attempts_user_slug ON submission_attempts (user_id, slug);
   `);
   schemaReady = true;
 }
@@ -720,6 +732,43 @@ export async function listReviewEvents(userId = DEFAULT_USER_ID) {
     daysSinceLast: Number(r.days_since_last || 0),
     pastAccuracy: Number(r.past_accuracy ?? 0.5),
     reviewedAt: Number(r.reviewed_at || 0),
+  }));
+}
+
+export async function recordSubmissionAttempts(attempts = [], userId = DEFAULT_USER_ID) {
+  if (!Array.isArray(attempts) || attempts.length === 0) return;
+  for (const a of attempts) {
+    if (!a?.slug) continue;
+    const subId = a.submissionId ? String(a.submissionId) : `attempt-${crypto.randomUUID()}`;
+    await q(
+      `INSERT INTO submission_attempts (user_id, submission_id, slug, status, accepted, lang, submitted_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT(user_id, submission_id) DO NOTHING`,
+      [
+        userId,
+        subId,
+        String(a.slug),
+        String(a.status || 'Unknown'),
+        !!a.accepted,
+        a.lang ? String(a.lang) : '',
+        Number(a.submittedAt || Math.floor(Date.now() / 1000)),
+      ]
+    );
+  }
+}
+
+export async function listSubmissionAttempts(userId = DEFAULT_USER_ID) {
+  const { rows } = await q(
+    'SELECT * FROM submission_attempts WHERE user_id = $1 ORDER BY submitted_at DESC',
+    [userId]
+  );
+  return rows.map((r) => ({
+    submissionId: r.submission_id,
+    slug: r.slug,
+    status: r.status,
+    accepted: !!r.accepted,
+    lang: r.lang || '',
+    submittedAt: Number(r.submitted_at || 0),
   }));
 }
 

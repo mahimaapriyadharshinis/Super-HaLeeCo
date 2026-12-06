@@ -288,6 +288,20 @@ function initOrMigrateScopedTables() {
         ALTER TABLE reminder_log_v2 RENAME TO reminder_log;
       `);
     }
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS submission_attempts (
+        user_id TEXT NOT NULL DEFAULT 'default',
+        submission_id TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        status TEXT NOT NULL,
+        accepted INTEGER NOT NULL DEFAULT 0,
+        lang TEXT,
+        submitted_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, submission_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_attempts_user_slug ON submission_attempts (user_id, slug);
+    `);
   });
   migrate();
 }
@@ -905,6 +919,44 @@ export function listReviewEvents(userId = DEFAULT_USER_ID) {
       daysSinceLast: r.days_since_last,
       pastAccuracy: r.past_accuracy,
       reviewedAt: r.reviewed_at,
+    }));
+}
+
+export function recordSubmissionAttempts(attempts = [], userId = DEFAULT_USER_ID) {
+  if (!Array.isArray(attempts) || attempts.length === 0) return;
+  const stmt = db.prepare(
+    `INSERT OR IGNORE INTO submission_attempts (user_id, submission_id, slug, status, accepted, lang, submitted_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  );
+  const insertMany = db.transaction((items) => {
+    for (const a of items) {
+      if (!a?.slug) continue;
+      const subId = a.submissionId ? String(a.submissionId) : `attempt-${crypto.randomUUID()}`;
+      stmt.run(
+        userId,
+        subId,
+        String(a.slug),
+        String(a.status || 'Unknown'),
+        a.accepted ? 1 : 0,
+        a.lang ? String(a.lang) : '',
+        Number(a.submittedAt || Math.floor(Date.now() / 1000))
+      );
+    }
+  });
+  insertMany(attempts);
+}
+
+export function listSubmissionAttempts(userId = DEFAULT_USER_ID) {
+  return db
+    .prepare('SELECT * FROM submission_attempts WHERE user_id = ? ORDER BY submitted_at DESC')
+    .all(userId)
+    .map((r) => ({
+      submissionId: r.submission_id,
+      slug: r.slug,
+      status: r.status,
+      accepted: !!r.accepted,
+      lang: r.lang || '',
+      submittedAt: Number(r.submitted_at || 0),
     }));
 }
 

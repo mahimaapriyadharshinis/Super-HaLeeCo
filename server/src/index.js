@@ -167,7 +167,7 @@ async function attachUser(req, _res, next) {
       req.user = user || null;
       return next();
     }
-    const decoded = verifyToken(raw);
+    const decoded = await verifyToken(raw);
     if (!decoded?.sub) {
       req.user = null;
       return next();
@@ -275,7 +275,7 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
     }
     const passwordHash = hashPassword(password);
     const user = await store.createUser({ username: cleanUser, email: cleanEmail, passwordHash });
-    const token = signToken({ sub: user.id, username: user.username });
+    const token = await signToken({ sub: user.id, username: user.username });
     setAuthCookie(res, token);
     res.status(201).json({ user: sanitizeUser(user), token });
   } catch (err) {
@@ -297,7 +297,7 @@ app.post('/api/auth/login-account', authLimiter, async (req, res) => {
   if (!user || !verifyPassword(password, user.passwordHash)) {
     return res.status(401).json({ error: 'Invalid username/email or password.' });
   }
-  const token = signToken({ sub: user.id, username: user.username });
+  const token = await signToken({ sub: user.id, username: user.username });
   setAuthCookie(res, token);
   res.json({ user: sanitizeUser(user), token });
 });
@@ -451,12 +451,54 @@ app.post('/api/submissions/capture', async (req, res) => {
       },
       userId
     );
+    await store.recordSubmissionAttempts(
+      [
+        {
+          submissionId: body.submissionId ? String(body.submissionId) : undefined,
+          slug,
+          status: 'Accepted',
+          accepted: true,
+          lang: body.lang || 'plaintext',
+          submittedAt: Number(body.submittedAt || now),
+        },
+      ],
+      userId
+    );
     await cacheInvalidatePrefix(`analysis:${userId}`);
     await cacheInvalidatePrefix(`problems:${userId}`);
     res.status(201).json(await store.getProblem(slug, userId));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: publicErrorMessage(err) });
   }
+});
+
+app.post('/api/submissions/attempt', async (req, res) => {
+  if (!req.user && store.isPostgresEnabled()) {
+    return res.status(401).json({ error: 'Valid extension Bearer token or session required.' });
+  }
+  const userId = resolveUserId(req);
+  const body = req.body || {};
+  const slug = String(body.slug || '').trim().toLowerCase();
+  if (!slug || slug.length > 120 || !/^[a-z0-9-]+$/.test(slug)) {
+    return res.status(400).json({ error: 'Valid problem slug is required.' });
+  }
+  const status = String(body.status || 'Wrong Answer').slice(0, 64);
+  const now = Math.floor(Date.now() / 1000);
+  await store.recordSubmissionAttempts(
+    [
+      {
+        submissionId: body.submissionId ? String(body.submissionId) : undefined,
+        slug,
+        status,
+        accepted: status === 'Accepted' || body.accepted === true,
+        lang: String(body.lang || 'plaintext').slice(0, 40),
+        submittedAt: Number(body.submittedAt || now),
+      },
+    ],
+    userId
+  );
+  await cacheInvalidatePrefix(`analysis:${userId}`);
+  res.status(201).json({ ok: true, slug, status });
 });
 
 // ---- Problems & Metadata ----
@@ -752,8 +794,13 @@ app.get('/api/analysis', requireUserIfMultiTenant, async (req, res) => {
 // ---- AI Mistake Analysis, Hints & 7-Day Retention ML ----
 
 app.get('/api/analysis/mistakes', requireUserIfMultiTenant, async (req, res) => {
-  const events = await store.listReviewEvents(resolveUserId(req));
-  res.json(analyzeMistakes(events));
+  const userId = resolveUserId(req);
+  const [events, attempts, problems] = await Promise.all([
+    store.listReviewEvents(userId),
+    store.listSubmissionAttempts(userId),
+    store.listProblems({}, userId),
+  ]);
+  res.json(analyzeMistakes(events, attempts, problems));
 });
 
 app.post('/api/hints', requireUserIfMultiTenant, aiLimiter, async (req, res) => {
