@@ -256,20 +256,9 @@ client type-check and production build.
 
 ## Architecture
 
-```
-  Browser Extension (MV3)       Web Client (React + Vite)      Playwright / Cookie Connect
-   (Accepted capture)             (JWT Cookie / BYOK)            (Optional LeetCode Sync)
-            \                             |                                /
-             v                            v                               v
-        [==================== server -- Express API ====================]
-          | auth (scrypt + JWT + AES-256-GCM) | rate limit + CSP + CORS |
-          | daily SM-2 | verified quiz | mistake ML | sync & reminder jobs|
-          +-------------------------------+-------------------------------+
-          |                               |                               |
-          v                               v                               v
-   SQLite / Postgres              Redis + BullMQ                 Judges & Gemini API
-  (local or multi-user)       (optional cache/queue)          (LeetCode / CF / HR / AI)
-```
+<img src="docs/architecture.png" alt="HaLeeCo system architecture diagram" width="100%">
+
+<br>
 
 `server/` selects SQLite (`db.js`) for zero-config local use or PostgreSQL (`dbPostgres.js`)
 when `DATABASE_URL` is configured via `store.js`, with optional Redis caching (`cache.js`) and
@@ -345,7 +334,13 @@ haleeco/
 ├── extension/                  # Chrome / Edge MV3 auto-capture extension
 ├── scripts/                    # Load testing helpers (k6 / Node)
 ├── .github/workflows/ci.yml
-├── docs/screenshots/
+├── docs/
+│   ├── architecture.png
+│   ├── banner.png
+│   ├── DESIGN.md
+│   ├── EXPERIMENTS.md
+│   ├── LOAD_TEST.md
+│   └── screenshots/
 ├── docker-compose.yml
 ├── Dockerfile
 ├── docker-entrypoint.sh
