@@ -111,6 +111,11 @@ and per-user data isolation.
 
 ## Screenshots
 
+**Walkthrough**
+<img src="docs/screenshots/demo.gif" alt="HaLeeCo animated walkthrough showing landing page, flashcard flip, Today's Work progress, Add Cards, and Topic + ML Analysis">
+
+<br>
+
 <table>
 <tr>
 <td width="50%">
@@ -121,29 +126,40 @@ and per-user data isolation.
 </td>
 <td width="50%">
 
-**Card front — full question**
-<img src="docs/screenshots/card-front.png" alt="Flashcard front showing an AI-generated card's question">
+**Today's Work — SM-2 daily set & points**
+<img src="docs/screenshots/today-work.png" alt="Today's Work daily flashcard progress and points celebration">
 
 </td>
 </tr>
 <tr>
 <td width="50%">
 
-**Card back — AI-generated code, no comments**
-<img src="docs/screenshots/card-back.png" alt="Flashcard back showing comment-free Gemini-generated code">
+**Card front — question & company tags**
+<img src="docs/screenshots/card-front.png" alt="Flashcard front showing LRU Cache question and company tags">
 
 </td>
 <td width="50%">
 
-**Add Cards — three judges, Smart Pick**
-<img src="docs/screenshots/add-cards.png" alt="Add Cards modal with LeetCode, Codeforces, HackerRank, and Smart Pick">
+**Card back — syntax-highlighted solution**
+<img src="docs/screenshots/card-back.png" alt="Flashcard back showing syntax-highlighted Python solution">
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+**Add Cards — search, random, company, manual**
+<img src="docs/screenshots/add-cards.png" alt="Add Cards modal with LeetCode search results">
+
+</td>
+<td width="50%">
+
+**Topic Analysis, Mistake Patterns & 7-Day Recall ML**
+<img src="docs/screenshots/analysis.png" alt="Topic analysis dashboard, mistake patterns, and 7-day retention ML predictions">
 
 </td>
 </tr>
 </table>
-
-**Topic Analysis**
-<img src="docs/screenshots/analysis.png" alt="Topic analysis dashboard showing per-topic solve counts">
 
 <br>
 
