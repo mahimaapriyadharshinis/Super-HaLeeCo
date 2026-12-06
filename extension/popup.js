@@ -3,7 +3,7 @@ const tokenEl = document.getElementById('token');
 const statusEl = document.getElementById('status');
 
 async function loadState() {
-  const { apiUrl = 'http://localhost:5174', extensionToken = '' } =
+  const { apiUrl = 'https://haleeco.onrender.com', extensionToken = '' } =
     await chrome.storage.sync.get(['apiUrl', 'extensionToken']);
   apiUrlEl.value = apiUrl;
   tokenEl.value = extensionToken;
@@ -20,7 +20,7 @@ async function loadState() {
 }
 
 document.getElementById('saveBtn').addEventListener('click', async () => {
-  const apiUrl = (apiUrlEl.value.trim() || 'http://localhost:5174').replace(/\/+$/, '');
+  const apiUrl = (apiUrlEl.value.trim() || 'https://haleeco.onrender.com').replace(/\/+$/, '');
   try {
     const origin = new URL(apiUrl).origin;
     await chrome.permissions.request({ origins: [`${origin}/*`] }).catch(() => false);

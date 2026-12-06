@@ -1,5 +1,5 @@
 async function postSubmission(payload) {
-  const { apiUrl = 'http://localhost:5174', extensionToken = '' } =
+  const { apiUrl = 'https://haleeco.onrender.com', extensionToken = '' } =
     await chrome.storage.sync.get(['apiUrl', 'extensionToken']);
 
   const base = String(apiUrl || '').replace(/\/+$/, '');
