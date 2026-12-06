@@ -35,6 +35,15 @@ const LANG_ALIASES: Record<string, string> = {
   php: 'php',
 };
 
+function escapeHtml(text: string) {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function localTodayStr() {
   const now = new Date();
   const y = now.getFullYear();
@@ -92,7 +101,10 @@ function DailyCard({
   }, []);
 
   const cleanHtml = useMemo(
-    () => DOMPurify.sanitize(problem.contentHtml || ''),
+    () =>
+      DOMPurify.sanitize(problem.contentHtml || '', {
+        FORBID_TAGS: ['form', 'iframe', 'object', 'embed'],
+      }),
     [problem.contentHtml]
   );
 
@@ -104,7 +116,7 @@ function DailyCard({
         : hljs.highlightAuto(problem.code || '');
       return result.value;
     } catch {
-      return problem.code || '';
+      return escapeHtml(problem.code || '');
     }
   }, [problem.code, problem.lang]);
 

@@ -71,7 +71,57 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '..', '..', '.env') });
 
 export const app = express();
-app.use(cors({ origin: true, credentials: true }));
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: https:",
+      "connect-src 'self' https://*.onrender.com",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join('; ')
+  );
+  next();
+});
+const allowedOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+app.use(
+  cors({
+    origin(origin, cb) {
+      if (!origin) return cb(null, true);
+      if (
+        origin.startsWith('chrome-extension://') ||
+        origin.startsWith('extension://') ||
+        origin.startsWith('http://localhost:') ||
+        origin.startsWith('http://127.0.0.1:') ||
+        allowedOrigins.includes(origin) ||
+        (process.env.RENDER_EXTERNAL_URL && origin === process.env.RENDER_EXTERNAL_URL)
+      ) {
+        return cb(null, true);
+      }
+      return cb(null, false);
+    },
+    credentials: true,
+  })
+);
 app.use(express.json({ limit: '20mb' }));
 app.use(requestLogger);
 
@@ -81,6 +131,11 @@ function isIsolatedMode() {
 
 function personalGeminiKey(req) {
   return req.get('x-gemini-key')?.trim() || undefined;
+}
+
+function publicErrorMessage(err, fallback = 'Internal server error') {
+  if (process.env.NODE_ENV === 'production') return fallback;
+  return err?.message || fallback;
 }
 
 function personalLeetCodeCreds(req) {
@@ -173,7 +228,7 @@ app.get('/readyz', async (_req, res) => {
   }
 });
 
-app.get('/api/metrics', async (_req, res) => {
+app.get('/api/metrics', requireUserIfMultiTenant, async (_req, res) => {
   res.json({
     ...getMetricsSnapshot(),
     queue: await getQueueMetrics(),
@@ -201,10 +256,16 @@ app.get('/api/config', (req, res) => {
 
 app.post('/api/auth/register', authLimiter, async (req, res) => {
   const { username, email, password } = req.body || {};
-  const cleanUser = String(username || '').trim();
-  const cleanEmail = email ? String(email).trim().toLowerCase() : null;
-  if (!cleanUser || cleanUser.length < 2) {
-    return res.status(400).json({ error: 'Username must be at least 2 characters.' });
+  if (typeof username !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Username and password are required.' });
+  }
+  const cleanUser = username.trim();
+  const cleanEmail = typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null;
+  if (cleanUser.length < 2 || cleanUser.length > 40 || /[\r\n\0]/.test(cleanUser)) {
+    return res.status(400).json({ error: 'Username must be 2–40 characters.' });
+  }
+  if (cleanEmail && (cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
   }
   try {
     const existing = await store.findUserByLogin(cleanUser);
@@ -224,6 +285,14 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
 
 app.post('/api/auth/login-account', authLimiter, async (req, res) => {
   const { emailOrUsername, password } = req.body || {};
+  if (
+    typeof emailOrUsername !== 'string' ||
+    typeof password !== 'string' ||
+    !emailOrUsername.trim() ||
+    password.length > 256
+  ) {
+    return res.status(401).json({ error: 'Invalid username/email or password.' });
+  }
   const user = await store.findUserByLogin(emailOrUsername);
   if (!user || !verifyPassword(password, user.passwordHash)) {
     return res.status(401).json({ error: 'Invalid username/email or password.' });
@@ -277,15 +346,26 @@ app.get('/api/auth/status', async (req, res) => {
   res.json({ connected: !!username, username });
 });
 
-app.post('/api/auth/login', (_req, res) => {
+app.post('/api/auth/login', requireUserIfMultiTenant, (_req, res) => {
   res.json(startBrowserLogin());
 });
 
-app.get('/api/auth/login/status', (_req, res) => {
+app.get('/api/auth/login/status', requireUserIfMultiTenant, (_req, res) => {
   res.json(getLoginState());
 });
 
-app.post('/api/auth/manual', async (req, res) => {
+app.post('/api/auth/disconnect', requireUserIfMultiTenant, async (req, res) => {
+  if (req.user) {
+    await store.setUserLeetCodeCreds(req.user.id, null, null);
+  } else if (!isIsolatedMode()) {
+    delete process.env.LEETCODE_SESSION;
+    delete process.env.LEETCODE_CSRFTOKEN;
+    updateEnvFile({ LEETCODE_SESSION: '', LEETCODE_CSRFTOKEN: '' });
+  }
+  res.json({ connected: false, username: null });
+});
+
+app.post('/api/auth/manual', requireUserIfMultiTenant, async (req, res) => {
   const { session, csrfToken } = req.body || {};
   if (!session || !csrfToken) {
     return res.status(400).json({ error: 'Both session and csrfToken are required' });
@@ -321,8 +401,8 @@ app.post('/api/submissions/capture', async (req, res) => {
   const userId = resolveUserId(req);
   const body = req.body || {};
   const slug = String(body.slug || '').trim().toLowerCase();
-  if (!slug) {
-    return res.status(400).json({ error: 'Problem slug is required.' });
+  if (!slug || slug.length > 120 || !/^[a-z0-9-]+$/.test(slug)) {
+    return res.status(400).json({ error: 'Valid problem slug is required.' });
   }
 
   try {
@@ -402,6 +482,9 @@ app.get('/api/companies', requireUserIfMultiTenant, async (req, res) => {
 });
 
 app.get('/api/demo-deck', async (_req, res) => {
+  if (!isIsolatedMode()) {
+    return res.status(403).json({ error: 'Demo deck is only available when DEMO_MODE=true.' });
+  }
   res.json(await store.listAllProblemDetails(DEFAULT_USER_ID));
 });
 
@@ -673,7 +756,7 @@ app.get('/api/analysis/mistakes', requireUserIfMultiTenant, async (req, res) => 
   res.json(analyzeMistakes(events));
 });
 
-app.post('/api/hints', aiLimiter, async (req, res) => {
+app.post('/api/hints', requireUserIfMultiTenant, aiLimiter, async (req, res) => {
   const { slug, title, topic, contentHtml, code, question } = req.body || {};
   let problem = null;
   if (slug) {
@@ -768,7 +851,7 @@ app.post('/api/daily/quiz/job', requireUserIfMultiTenant, aiLimiter, async (req,
   res.status(202).json(job);
 });
 
-app.post('/api/daily/quiz', aiLimiter, async (req, res) => {
+app.post('/api/daily/quiz', requireUserIfMultiTenant, aiLimiter, async (req, res) => {
   try {
     const cards = Array.isArray(req.body?.cards) ? req.body.cards : [];
     res.json(await generateQuizForCards(cards, personalGeminiKey(req)));
@@ -849,21 +932,23 @@ app.get('/api/smart-pick', requireUserIfMultiTenant, async (req, res) => {
   }
 });
 
-app.post('/api/smart-pick', async (req, res) => {
+app.post('/api/smart-pick', requireUserIfMultiTenant, async (req, res) => {
   const platform = req.body?.platform || 'leetcode';
   try {
     const solved = Array.isArray(req.body?.solved)
       ? req.body.solved
-      : await store.listSolvedProblems(resolveUserId(req));
+      : isIsolatedMode() && !req.user
+        ? []
+        : await store.listSolvedProblems(resolveUserId(req));
     const result = await handleSmartPick(platform, solved);
     if (!result) return res.status(400).json({ error: `Smart Pick isn't available for "${platform}" yet` });
     res.json(result);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: publicErrorMessage(err) });
   }
 });
 
-app.post('/api/problems/import', aiLimiter, async (req, res) => {
+app.post('/api/problems/import', requireUserIfMultiTenant, aiLimiter, async (req, res) => {
   const { platform = 'leetcode', id, generateSolution: wantSolution, language } = req.body;
   const userId = resolveUserId(req);
   const persist = !isIsolatedMode() || !!req.user;
@@ -938,17 +1023,27 @@ app.get('/api/activity', requireUserIfMultiTenant, async (req, res) => {
 
 function authorizeReminder(req, res) {
   const secret = process.env.REMINDER_SECRET?.trim();
-  if (!secret) return true;
-  const header =
-    req.get('x-reminder-secret') || req.get('authorization')?.replace(/^Bearer\s+/i, '');
-  if (header !== secret) {
-    res.status(401).json({ error: 'Invalid reminder secret.' });
+  if (secret) {
+    const header =
+      req.get('x-reminder-secret') || req.get('authorization')?.replace(/^Bearer\s+/i, '') || '';
+    const a = Buffer.from(header);
+    const b = Buffer.from(secret);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      res.status(401).json({ error: 'Invalid reminder secret.' });
+      return false;
+    }
+    return true;
+  }
+  const prodOrMultiTenant =
+    process.env.NODE_ENV === 'production' || (store.isPostgresEnabled() && !isIsolatedMode());
+  if (prodOrMultiTenant && !req.user) {
+    res.status(401).json({ error: 'Authentication or REMINDER_SECRET is required.' });
     return false;
   }
   return true;
 }
 
-app.get('/api/reminder/preview', async (req, res) => {
+app.get('/api/reminder/preview', requireUserIfMultiTenant, async (req, res) => {
   try {
     const result = await runDailyReminder({
       dryRun: true,
@@ -962,16 +1057,21 @@ app.get('/api/reminder/preview', async (req, res) => {
       html: result.html,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: publicErrorMessage(err) });
   }
 });
 
 app.post('/api/reminder/send', async (req, res) => {
   if (!authorizeReminder(req, res)) return;
   try {
+    const hasSecret = Boolean(process.env.REMINDER_SECRET?.trim());
+    const requestedTo = typeof req.body?.toEmail === 'string' ? req.body.toEmail.trim() : '';
+    if (requestedTo && !hasSecret && req.user && requestedTo !== req.user.email) {
+      return res.status(403).json({ error: 'Cannot send reminder to another email without REMINDER_SECRET.' });
+    }
     const result = await runDailyReminder({
       dryRun: false,
-      toEmail: req.body?.toEmail || undefined,
+      toEmail: (hasSecret ? requestedTo : req.user?.email || requestedTo) || undefined,
       apiKey: personalGeminiKey(req),
       userId: resolveUserId(req),
     });
@@ -997,10 +1097,19 @@ app.use((req, res, next) => {
   });
 });
 
+app.use((err, _req, res, _next) => {
+  logger.error({ err: err?.message }, 'Unhandled request error');
+  if (res.headersSent) return;
+  res.status(err?.status || 500).json({ error: publicErrorMessage(err) });
+});
+
 const port = process.env.PORT || 5174;
 const host = process.env.HOST || '127.0.0.1';
 
 async function start() {
+  if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET?.trim()) {
+    throw new Error('Refusing to start in production without JWT_SECRET.');
+  }
   initQueueWorker();
   if (isIsolatedMode()) {
     const { seedDemoDeck } = await import('./demoSeed.js');

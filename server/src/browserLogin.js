@@ -13,7 +13,16 @@ export function getLoginState() {
   return state;
 }
 
+function sanitizeEnvValue(val) {
+  return String(val ?? '').replace(/[\r\n]/g, '').trim();
+}
+
 export function updateEnvFile(updates) {
+  const safeUpdates = {};
+  for (const [k, v] of Object.entries(updates)) {
+    if (!/^[A-Z0-9_]+$/.test(k)) continue;
+    safeUpdates[k] = sanitizeEnvValue(v);
+  }
   let content = '';
   try {
     content = fs.readFileSync(ENV_PATH, 'utf8');
@@ -23,16 +32,16 @@ export function updateEnvFile(updates) {
   const lines = content.length ? content.split('\n') : [];
   const seen = new Set();
   const newLines = lines.map((line) => {
-    for (const key of Object.keys(updates)) {
+    for (const key of Object.keys(safeUpdates)) {
       if (line.startsWith(`${key}=`)) {
         seen.add(key);
-        return `${key}=${updates[key]}`;
+        return `${key}=${safeUpdates[key]}`;
       }
     }
     return line;
   });
-  for (const key of Object.keys(updates)) {
-    if (!seen.has(key)) newLines.push(`${key}=${updates[key]}`);
+  for (const key of Object.keys(safeUpdates)) {
+    if (!seen.has(key)) newLines.push(`${key}=${safeUpdates[key]}`);
   }
   fs.writeFileSync(ENV_PATH, newLines.join('\n'));
 }

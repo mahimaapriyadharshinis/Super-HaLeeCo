@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { encryptSecret, decryptSecret } from './auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dbPath = process.env.HALEECO_DB_PATH || path.join(__dirname, '..', 'flashcards.db');
@@ -304,6 +305,15 @@ export function createUser({ id = crypto.randomUUID(), username, email = null, p
   return findUserById(id);
 }
 
+function decryptUserRow(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    leetcodeSession: decryptSecret(row.leetcodeSession),
+    leetcodeCsrfToken: decryptSecret(row.leetcodeCsrfToken),
+  };
+}
+
 export function findUserById(id) {
   const row = db
     .prepare(
@@ -315,7 +325,7 @@ export function findUserById(id) {
        FROM users WHERE id = ?`
     )
     .get(id);
-  return row || null;
+  return decryptUserRow(row);
 }
 
 export function findUserByLogin(emailOrUsername) {
@@ -330,7 +340,7 @@ export function findUserByLogin(emailOrUsername) {
        FROM users WHERE LOWER(username) = LOWER(?) OR (email IS NOT NULL AND LOWER(email) = LOWER(?))`
     )
     .get(needle, needle);
-  return row || null;
+  return decryptUserRow(row);
 }
 
 export function findUserByExtensionTokenHash(tokenHash) {
@@ -343,7 +353,7 @@ export function findUserByExtensionTokenHash(tokenHash) {
        FROM users WHERE extension_token_hash = ?`
     )
     .get(tokenHash);
-  return row || null;
+  return decryptUserRow(row);
 }
 
 export function setUserExtensionTokenHash(userId, tokenHash) {
@@ -352,8 +362,8 @@ export function setUserExtensionTokenHash(userId, tokenHash) {
 
 export function setUserLeetCodeCreds(userId, session, csrfToken) {
   db.prepare('UPDATE users SET leetcode_session = ?, leetcode_csrftoken = ? WHERE id = ?').run(
-    session || null,
-    csrfToken || null,
+    session ? encryptSecret(session) : null,
+    csrfToken ? encryptSecret(csrfToken) : null,
     userId
   );
 }

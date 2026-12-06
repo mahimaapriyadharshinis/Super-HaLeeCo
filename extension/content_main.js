@@ -70,7 +70,7 @@
                     platform: 'leetcode',
                   },
                 },
-                '*'
+                window.location.origin
               );
             }
           })

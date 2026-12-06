@@ -568,6 +568,9 @@ export async function submitManualLogin(session: string, csrfToken: string) {
 
 export async function disconnectLeetCode() {
   clearStoredLeetCodeCreds();
+  if (!(await isIsolated())) {
+    await fetch('/api/auth/disconnect', { method: 'POST' }).catch(() => {});
+  }
   return { connected: false, username: null } as AuthStatus;
 }
 

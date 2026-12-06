@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import pg from 'pg';
 import { computeActivitySeries, todayStr, DEFAULT_USER_ID } from './db.js';
+import { encryptSecret, decryptSecret } from './auth.js';
 
 const { Pool } = pg;
 
@@ -159,6 +160,15 @@ export async function createUser({ id = crypto.randomUUID(), username, email = n
   return findUserById(id);
 }
 
+function decryptUserRow(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    leetcodeSession: decryptSecret(row.leetcodeSession),
+    leetcodeCsrfToken: decryptSecret(row.leetcodeCsrfToken),
+  };
+}
+
 export async function findUserById(id) {
   const { rows } = await q(
     `SELECT id, username, email, password_hash as "passwordHash",
@@ -169,7 +179,7 @@ export async function findUserById(id) {
      FROM users WHERE id = $1`,
     [id]
   );
-  return rows[0] || null;
+  return decryptUserRow(rows[0]);
 }
 
 export async function findUserByLogin(emailOrUsername) {
@@ -183,7 +193,7 @@ export async function findUserByLogin(emailOrUsername) {
      FROM users WHERE LOWER(username) = LOWER($1) OR (email IS NOT NULL AND LOWER(email) = LOWER($1))`,
     [needle]
   );
-  return rows[0] || null;
+  return decryptUserRow(rows[0]);
 }
 
 export async function findUserByExtensionTokenHash(tokenHash) {
@@ -195,7 +205,7 @@ export async function findUserByExtensionTokenHash(tokenHash) {
      FROM users WHERE extension_token_hash = $1`,
     [tokenHash]
   );
-  return rows[0] || null;
+  return decryptUserRow(rows[0]);
 }
 
 export async function setUserExtensionTokenHash(userId, tokenHash) {
@@ -204,8 +214,8 @@ export async function setUserExtensionTokenHash(userId, tokenHash) {
 
 export async function setUserLeetCodeCreds(userId, session, csrfToken) {
   await q('UPDATE users SET leetcode_session = $1, leetcode_csrftoken = $2 WHERE id = $3', [
-    session || null,
-    csrfToken || null,
+    session ? encryptSecret(session) : null,
+    csrfToken ? encryptSecret(csrfToken) : null,
     userId,
   ]);
 }

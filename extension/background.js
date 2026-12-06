@@ -1,8 +1,17 @@
+function validateApiBaseUrl(raw) {
+  const parsed = new URL(String(raw || '').trim());
+  const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocal)) {
+    throw new Error('Server URL must use HTTPS (or http://localhost for local dev).');
+  }
+  return parsed.origin;
+}
+
 async function postSubmission(payload) {
   const { apiUrl = 'https://haleeco.onrender.com', extensionToken = '' } =
     await chrome.storage.sync.get(['apiUrl', 'extensionToken']);
 
-  const base = String(apiUrl || '').replace(/\/+$/, '');
+  const base = validateApiBaseUrl(apiUrl);
   if (!base || !extensionToken) {
     throw new Error('Configure your HaLeeCo URL and Extension Token in the popup first.');
   }

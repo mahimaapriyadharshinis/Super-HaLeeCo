@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import os from 'node:os';
 
@@ -157,5 +158,98 @@ describe('Multi-user isolation, auth, caching, rate limits, queues, and AI/ML', 
     const report = await runQuizEvaluation({ limit: 100 });
     expect(report.totalQuestions).toBe(100);
     expect(report.twoStepErrorRatePct).toBeLessThan(report.singlePassErrorRatePct);
+  });
+
+  it('encrypts stored LeetCode credentials at rest and hardens tokens, cookies, and headers', async () => {
+    const enc = auth.encryptSecret('my_secret_session_cookie');
+    expect(enc.startsWith('enc:v1:')).toBe(true);
+    expect(auth.decryptSecret(enc)).toBe('my_secret_session_cookie');
+    expect(auth.decryptSecret(`${enc}tampered`)).toBeNull();
+    expect(auth.decryptSecret('legacy-plaintext-cookie')).toBe('legacy-plaintext-cookie');
+
+    const user = await store.createUser({
+      username: 'secuser',
+      passwordHash: auth.hashPassword('strongpassword99'),
+    });
+    await store.setUserLeetCodeCreds(user.id, 'lc_sess_val', 'lc_csrf_val');
+    const rawRow = db.db
+      .prepare('SELECT leetcode_session, leetcode_csrftoken FROM users WHERE id = ?')
+      .get(user.id);
+    expect(rawRow.leetcode_session.startsWith('enc:v1:')).toBe(true);
+    expect(rawRow.leetcode_session).not.toContain('lc_sess_val');
+    const loaded = await store.findUserById(user.id);
+    expect(loaded.leetcodeSession).toBe('lc_sess_val');
+    expect(loaded.leetcodeCsrfToken).toBe('lc_csrf_val');
+
+    expect(() => auth.hashPassword('x'.repeat(300))).toThrow();
+    expect(auth.parseCookies({ headers: { cookie: 'bad=%E0%A4%A; ok=yes' } })).toEqual({
+      bad: '%E0%A4%A',
+      ok: 'yes',
+    });
+
+    const algNoneHeader = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
+    const body = Buffer.from(JSON.stringify({ sub: user.id })).toString('base64url');
+    expect(auth.verifyToken(`${algNoneHeader}.${body}.`)).toBeNull();
+
+    const { app } = await import('../src/index.js');
+    function invokeApp(method, url) {
+      return new Promise((resolve) => {
+        const req = Object.assign(new EventEmitter(), {
+          method,
+          url,
+          originalUrl: url,
+          headers: { host: 'localhost' },
+          socket: { remoteAddress: '127.0.0.1' },
+          connection: { remoteAddress: '127.0.0.1' },
+        });
+        const headers = {};
+        let body = '';
+        const res = {
+          statusCode: 200,
+          headersSent: false,
+          locals: {},
+          setHeader: (k, v) => {
+            headers[k.toLowerCase()] = v;
+          },
+          getHeader: (k) => headers[k.toLowerCase()],
+          removeHeader: (k) => {
+            delete headers[k.toLowerCase()];
+          },
+          getHeaders: () => headers,
+          hasHeader: (k) => Object.prototype.hasOwnProperty.call(headers, k.toLowerCase()),
+          writeHead: (code, hdrs = {}) => {
+            res.statusCode = code;
+            for (const [k, v] of Object.entries(hdrs)) res.setHeader(k, v);
+          },
+          write: (chunk) => {
+            body += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk || '');
+          },
+          end: (chunk) => {
+            if (chunk) res.write(chunk);
+            res.headersSent = true;
+            resolve({ status: res.statusCode, headers, body });
+          },
+        };
+        app(req, res);
+      });
+    }
+
+    const healthRes = await invokeApp('GET', '/healthz');
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.headers['x-content-type-options']).toBe('nosniff');
+    expect(healthRes.headers['x-frame-options']).toBe('DENY');
+    expect(healthRes.headers['x-powered-by']).toBeUndefined();
+    expect(healthRes.headers['content-security-policy']).toContain("object-src 'none'");
+
+    const demoRes = await invokeApp('GET', '/api/demo-deck');
+    expect(demoRes.status).toBe(403);
+
+    process.env.REMINDER_SECRET = 'top-secret-reminder-key';
+    try {
+      const unauthRem = await invokeApp('POST', '/api/reminder/send');
+      expect(unauthRem.status).toBe(401);
+    } finally {
+      delete process.env.REMINDER_SECRET;
+    }
   });
 });

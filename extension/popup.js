@@ -19,14 +19,25 @@ async function loadState() {
   }
 }
 
-document.getElementById('saveBtn').addEventListener('click', async () => {
-  const apiUrl = (apiUrlEl.value.trim() || 'https://haleeco.onrender.com').replace(/\/+$/, '');
-  try {
-    const origin = new URL(apiUrl).origin;
-    await chrome.permissions.request({ origins: [`${origin}/*`] }).catch(() => false);
-  } catch {
-    // Ignore invalid URL formatting; handled on request
+function validateApiBaseUrl(raw) {
+  const parsed = new URL(String(raw || '').trim());
+  const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocal)) {
+    throw new Error('URL must use HTTPS (or http://localhost for local dev).');
   }
+  return parsed.origin;
+}
+
+document.getElementById('saveBtn').addEventListener('click', async () => {
+  let apiUrl;
+  try {
+    apiUrl = validateApiBaseUrl(apiUrlEl.value.trim() || 'https://haleeco.onrender.com');
+  } catch (err) {
+    statusEl.style.color = '#ff4d5e';
+    statusEl.textContent = err.message;
+    return;
+  }
+  await chrome.permissions.request({ origins: [`${apiUrl}/*`] }).catch(() => false);
   await chrome.storage.sync.set({
     apiUrl,
     extensionToken: tokenEl.value.trim(),

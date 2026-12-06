@@ -53,6 +53,25 @@ const FILE_EXTENSIONS: Record<string, string> = {
   mysql: 'sql',
 };
 
+function escapeHtml(text: string) {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeHttpUrl(raw: string | null | undefined) {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function downloadCode(filenameBase: string, lang: string, code: string) {
   const ext = FILE_EXTENSIONS[lang?.toLowerCase()] ?? 'txt';
   const blob = new Blob([code], { type: 'text/plain' });
@@ -91,9 +110,14 @@ export default function FlashCard({
   const [draftLang, setDraftLang] = useState(problem.lang);
 
   const cleanHtml = useMemo(
-    () => DOMPurify.sanitize(problem.contentHtml || ''),
+    () =>
+      DOMPurify.sanitize(problem.contentHtml || '', {
+        FORBID_TAGS: ['form', 'iframe', 'object', 'embed'],
+      }),
     [problem.contentHtml]
   );
+
+  const safeSourceUrl = useMemo(() => safeHttpUrl(problem.sourceUrl), [problem.sourceUrl]);
 
   const highlighted = useMemo(() => {
     const lang = LANG_ALIASES[problem.lang?.toLowerCase() ?? ''] ?? undefined;
@@ -103,7 +127,7 @@ export default function FlashCard({
         : hljs.highlightAuto(problem.code || '');
       return result.value;
     } catch {
-      return problem.code || '';
+      return escapeHtml(problem.code || '');
     }
   }, [problem.code, problem.lang]);
 
@@ -141,10 +165,10 @@ export default function FlashCard({
                 onSave={onBookmark}
               />
             )}
-            {problem.sourceUrl && (
+            {safeSourceUrl && (
               <a
                 className="solve-it-link"
-                href={problem.sourceUrl}
+                href={safeSourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={stopFlip}
