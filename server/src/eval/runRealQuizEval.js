@@ -52,70 +52,121 @@ export function computeRealQuizReport(records = []) {
   };
 }
 
-async function generateReviewSet({ limit = 50, userId = store.DEFAULT_USER_ID, outPath = DEFAULT_OUT_PATH } = {}) {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateReviewSet({
+  limit = 50,
+  delayMs = 6000,
+  userId = store.DEFAULT_USER_ID,
+  outPath = DEFAULT_OUT_PATH,
+} = {}) {
   if (!aiEnabled()) {
     throw new Error('GEMINI_API_KEY is required in .env to run real Gemini quiz generation.');
   }
 
-  const problems = (await store.listAllProblemDetails(userId))
-    .filter((p) => Boolean(p.code?.trim()))
-    .slice(0, limit);
-  if (problems.length === 0) {
-    throw new Error(`No solved problems with code found for user "${userId}".`);
+  let items = [];
+  if (fs.existsSync(outPath)) {
+    try {
+      const existing = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+      if (Array.isArray(existing)) items = existing;
+    } catch {
+      items = [];
+    }
   }
+  const seenSlugs = new Set(items.map((it) => it.slug));
 
-  const items = [];
-  for (const p of problems) {
-    const singlePass = await generateQuizQuestion({
-      title: p.title,
-      contentHtml: p.contentHtml,
-      code: p.code,
-      lang: p.lang,
-    });
-    const verified = await generateVerifiedQuizQuestion({
-      title: p.title,
-      contentHtml: p.contentHtml,
-      code: p.code,
-      lang: p.lang,
-    });
-
-    items.push({
-      slug: p.slug,
-      title: p.title,
-      lang: p.lang,
-      codePreview: p.code.slice(0, 600),
-      singlePass: {
-        ...singlePass,
-        structuralValid: validateQuizStructure(singlePass).valid,
-      },
-      verified: {
-        ...verified,
-        structuralValid: validateQuizStructure(verified).valid,
-      },
-      // Fill both booleans after reviewing code + options by hand:
-      singlePassCorrect: null,
-      verifiedCorrect: null,
-      notes: '',
-    });
+  const problems = (await store.listAllProblemDetails(userId))
+    .filter((p) => Boolean(p.code?.trim()) && !seenSlugs.has(p.slug))
+    .slice(0, Math.max(0, limit - items.length));
+  if (problems.length === 0) {
+    return {
+      outPath,
+      generatedCount: items.length,
+      addedNow: 0,
+      message:
+        items.length >= limit
+          ? `Already have ${items.length} items saved in ${outPath}.`
+          : `No solved problems with code found for user "${userId}".`,
+    };
   }
 
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  fs.writeFileSync(outPath, JSON.stringify(items, null, 2));
-  return { outPath, generatedCount: items.length };
+  let addedNow = 0;
+  let stoppedReason = null;
+
+  for (const p of problems) {
+    try {
+      const singlePass = await generateQuizQuestion({
+        title: p.title,
+        contentHtml: p.contentHtml,
+        code: p.code,
+        lang: p.lang,
+      });
+      const verified = await generateVerifiedQuizQuestion({
+        title: p.title,
+        contentHtml: p.contentHtml,
+        code: p.code,
+        lang: p.lang,
+      });
+
+      items.push({
+        slug: p.slug,
+        title: p.title,
+        lang: p.lang,
+        codePreview: p.code.slice(0, 600),
+        singlePass: {
+          ...singlePass,
+          structuralValid: validateQuizStructure(singlePass).valid,
+        },
+        verified: {
+          ...verified,
+          structuralValid: validateQuizStructure(verified).valid,
+        },
+        // Fill both booleans after reviewing code + options by hand:
+        singlePassCorrect: null,
+        verifiedCorrect: null,
+        notes: '',
+      });
+      addedNow += 1;
+      fs.writeFileSync(outPath, JSON.stringify(items, null, 2));
+      console.error(`[${items.length}/${limit}] Saved ${p.slug}`);
+      if (items.length < limit && delayMs > 0) {
+        await sleep(delayMs);
+      }
+    } catch (err) {
+      stoppedReason = err?.message || String(err);
+      console.error(`Stopped at ${items.length}/${limit}: ${stoppedReason}`);
+      break;
+    }
+  }
+
+  return {
+    outPath,
+    generatedCount: items.length,
+    addedNow,
+    ...(stoppedReason ? { stoppedReason } : {}),
+  };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--sqlite')) {
+    delete process.env.DATABASE_URL;
+  }
   const doGenerate = process.argv.includes('--generate');
   const doReport = process.argv.includes('--report');
   const limitArg = process.argv.find((a) => a.startsWith('--limit='));
+  const delayArg = process.argv.find((a) => a.startsWith('--delay='));
   const userArg = process.argv.find((a) => a.startsWith('--user='));
   const fileArg = process.argv.find((a) => a.startsWith('--file='));
   const outPath = fileArg ? path.resolve(fileArg.split('=')[1]) : DEFAULT_OUT_PATH;
 
   if (doGenerate) {
     const limit = limitArg ? Number(limitArg.split('=')[1]) : 50;
+    const delayMs = delayArg ? Number(delayArg.split('=')[1]) : 6000;
     const userId = userArg ? userArg.split('=')[1] : store.DEFAULT_USER_ID;
-    const res = await generateReviewSet({ limit, userId, outPath });
+    const res = await generateReviewSet({ limit, delayMs, userId, outPath });
     console.log(JSON.stringify(res, null, 2));
   } else if (doReport) {
     if (!fs.existsSync(outPath)) {
