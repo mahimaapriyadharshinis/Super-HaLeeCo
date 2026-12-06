@@ -431,7 +431,12 @@ export async function deleteProblem(slug: string) {
 }
 
 export async function triggerSync(
-  onProgress?: (info: { totalAccepted: number; updated: number; remaining: number }) => void
+  onProgress?: (info: {
+    totalAccepted: number;
+    updated: number;
+    remaining: number;
+    message?: string;
+  }) => void
 ): Promise<SyncSummary> {
   if (await isIsolated()) {
     let totalAccepted = 0;
@@ -470,7 +475,12 @@ export async function triggerSync(
   );
   if (resp.jobId) {
     return pollJob<SyncSummary>(resp.jobId, (job) => {
-      onProgress?.({ totalAccepted: 0, updated: job.progress, remaining: 100 - job.progress });
+      onProgress?.({
+        totalAccepted: 0,
+        updated: job.progress,
+        remaining: 100 - job.progress,
+        message: job.message,
+      });
     });
   }
   return resp;

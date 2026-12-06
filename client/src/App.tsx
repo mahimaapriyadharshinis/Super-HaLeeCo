@@ -451,11 +451,12 @@ export default function App() {
     setSyncStatus('running');
     setSyncMessage('Pulling accepted submissions from LeetCode…');
     try {
-      const summary = await triggerSync(({ totalAccepted, updated, remaining }) => {
+      const summary = await triggerSync(({ totalAccepted, updated, remaining, message }) => {
         setSyncMessage(
-          remaining > 0
-            ? `Synced ${updated} new (${remaining} remaining of ${totalAccepted} accepted)…`
-            : `Finishing sync (${totalAccepted} accepted)…`
+          message ||
+            (remaining > 0
+              ? `Synced ${updated} new (${remaining} remaining of ${totalAccepted} accepted)…`
+              : `Finishing sync (${totalAccepted} accepted)…`)
         );
         loadProblems();
       });
