@@ -20,8 +20,15 @@ async function loadState() {
 }
 
 document.getElementById('saveBtn').addEventListener('click', async () => {
+  const apiUrl = (apiUrlEl.value.trim() || 'http://localhost:5174').replace(/\/+$/, '');
+  try {
+    const origin = new URL(apiUrl).origin;
+    await chrome.permissions.request({ origins: [`${origin}/*`] }).catch(() => false);
+  } catch {
+    // Ignore invalid URL formatting; handled on request
+  }
   await chrome.storage.sync.set({
-    apiUrl: apiUrlEl.value.trim() || 'http://localhost:5174',
+    apiUrl,
     extensionToken: tokenEl.value.trim(),
   });
   statusEl.style.color = '#8dffb8';
