@@ -52,19 +52,18 @@ export default function LandingPage({
                     </div>
                   )}
                   <ManualConnect onConnected={onManualConnected} />
+                  <button className="pixel-btn ghost landing-skip" onClick={onContinue}>
+                    Continue without connecting →
+                  </button>
                 </>
               ) : (
                 <>
-                  <div className="login-message">
-                    Hosted server mode — browser popup login only works locally. Paste your
-                    LeetCode cookies below to connect:
-                  </div>
-                  <ManualConnect forceOpen onConnected={onManualConnected} />
+                  <button className="pixel-btn accent" onClick={onContinue}>
+                    ENTER →
+                  </button>
+                  <ManualConnect onConnected={onManualConnected} />
                 </>
               )}
-              <button className="pixel-btn ghost landing-skip" onClick={onContinue}>
-                Continue without connecting →
-              </button>
             </>
           )}
         </div>
