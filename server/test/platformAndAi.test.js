@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import path from 'node:path';
 import os from 'node:os';
 
+delete process.env.DATABASE_URL;
+delete process.env.REDIS_URL;
 process.env.HALEECO_DB_PATH = path.join(
   os.tmpdir(),
   `haleeco-platform-test-${Date.now()}-${Math.random().toString(36).slice(2)}.db`

@@ -9,8 +9,11 @@ let schemaReady = false;
 
 export function getPgPool() {
   if (!pool) {
+    const url = process.env.DATABASE_URL || '';
+    const isLocal = /@(localhost|127\.0\.0\.1|postgres)(:|\/)/i.test(url);
     pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
+      connectionString: url,
+      ssl: process.env.PG_SSL === 'false' || isLocal ? false : { rejectUnauthorized: false },
       max: Number(process.env.PG_POOL_MAX || 20),
       idleTimeoutMillis: 30000,
     });
