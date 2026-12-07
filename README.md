@@ -40,7 +40,7 @@ Flashcard spaced-repetition platform for coding-interview practice across LeetCo
 > **Live deployment:** https://haleeco.onrender.com  
 > Hosted on Render's free tier, so the first load after an idle spin-down can take **30–60 seconds**. You can register an isolated account (or deploy with `DEMO_MODE=true` for a no-login seeded sample deck). Account sync via the Playwright popup only runs locally; on hosted deploys, use the Chrome/Edge extension (`ext token`) or encrypted manual cookie connect.
 
-<img src="docs/divider.svg" alt="" width="100%">
+<img src="docs/divider.gif" alt="Moving green pixel snake divider" width="100%">
 
 ## Walkthrough
 
@@ -191,7 +191,7 @@ npm run build -w client# TypeScript type-check (tsc -b) + Vite production bundle
 
 All checks above run on every push via [ci.yml](.github/workflows/ci.yml).
 
-<img src="docs/divider.svg" alt="" width="100%">
+<img src="docs/divider.gif" alt="Moving green pixel snake divider" width="100%">
 
 ## Architecture
 
@@ -272,7 +272,7 @@ Super-HaLeeCo/                  # Repository root (app name: HaLeeCo)
 ├── docs/
 │   ├── architecture.png
 │   ├── banner.png
-│   ├── divider.svg
+│   ├── divider.gif
 │   ├── DESIGN.md
 │   ├── EXPERIMENTS.md
 │   ├── LOAD_TEST.md
@@ -292,7 +292,7 @@ Super-HaLeeCo/                  # Repository root (app name: HaLeeCo)
 
 <div align="right"><sub><a href="#top">Back to top ↑</a></sub></div>
 
-<img src="docs/divider.svg" alt="" width="100%">
+<img src="docs/divider.gif" alt="Moving green pixel snake divider" width="100%">
 
 ## Known Issues & Roadmap
 
