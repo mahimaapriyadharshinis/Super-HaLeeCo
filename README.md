@@ -1,3 +1,5 @@
+<a id="top"></a>
+
 <div align="center">
 
 <img src="docs/banner.png" alt="HaLeeCo banner" width="100%">
@@ -12,6 +14,16 @@
 
 Flashcard spaced-repetition platform for coding-interview practice across LeetCode, Codeforces, and HackerRank — with SM-2 scheduling, verified AI quizzes, coding struggle analysis, and a zero-cookie browser extension.
 
+<br>
+
+[Live Site](https://haleeco.onrender.com) &nbsp;•&nbsp;
+[Walkthrough](#walkthrough) &nbsp;•&nbsp;
+[Features](#features) &nbsp;•&nbsp;
+[Screenshots](#screenshots) &nbsp;•&nbsp;
+[Architecture](#architecture) &nbsp;•&nbsp;
+[Design Decisions](#design-decisions--challenges) &nbsp;•&nbsp;
+[Quick Start](#quick-start)
+
 </div>
 
 <br>
@@ -24,12 +36,11 @@ Flashcard spaced-repetition platform for coding-interview practice across LeetCo
 
 </div>
 
-<br>
-
+> [!NOTE]
 > **Live deployment:** https://haleeco.onrender.com  
 > Hosted on Render's free tier, so the first load after an idle spin-down can take **30–60 seconds**. You can register an isolated account (or deploy with `DEMO_MODE=true` for a no-login seeded sample deck). Account sync via the Playwright popup only runs locally; on hosted deploys, use the Chrome/Edge extension (`ext token`) or encrypted manual cookie connect.
 
-<br>
+<img src="docs/divider.svg" alt="" width="100%">
 
 ## Walkthrough
 
@@ -130,18 +141,6 @@ Cards come from your own synced or extension-captured submissions, public proble
 
 <br>
 
-## Limitations & Disclaimers
-
-- **Unofficial endpoints:** Sync, public browsing, and company tagging rely on unofficial or internal endpoints (LeetCode GraphQL, HackerRank internal REST, public GitHub company CSVs) that can break without notice and may conflict with site terms of service. Use responsibly on your own account.
-- **No affiliation:** HaLeeCo is not affiliated with, endorsed by, or sponsored by LeetCode, Codeforces, or HackerRank.
-- **AI output accuracy:** Gemini-generated solutions, quizzes, and Socratic hints can contain bugs or ambiguities — verify them independently before relying on them for interviews.
-- **How sessions, cookies & tokens are stored:**
-  - App logins issue `HttpOnly; SameSite=Lax` (`Secure` in production) HS256 JWTs signed via `jose` (`server/src/auth.js`), backed by `scrypt`-salted passwords.
-  - If you paste `LEETCODE_SESSION` and `csrftoken`, they are encrypted at rest with **AES-256-GCM** (`enc:v1:...` derived from `COOKIE_ENCRYPTION_KEY` or `JWT_SECRET`) before storing in SQLite/PostgreSQL, and wiped from the database when you click Disconnect.
-  - Using the MV3 browser extension avoids sending LeetCode cookies to the server completely; it sends only a per-user `hlc_...` token over HTTPS (hashed with SHA-256 on the server).
-
-<br>
-
 ## Quick Start
 
 ### Option 1: Docker Demo (Fastest — No Login Required)
@@ -192,18 +191,7 @@ npm run build -w client# TypeScript type-check (tsc -b) + Vite production bundle
 
 All checks above run on every push via [ci.yml](.github/workflows/ci.yml).
 
-<br>
-
-## Keyboard Shortcuts
-
-| Key | Action |
-|---|---|
-| `Space` | Flip the current card (Deck and Today's Work) |
-| `→` | Next card (Deck) |
-| `←` | Previous card (Deck) |
-| `S` | Shuffle to a random card in the current filtered deck |
-
-<br>
+<img src="docs/divider.svg" alt="" width="100%">
 
 ## Architecture
 
@@ -214,9 +202,24 @@ All checks above run on every push via [ci.yml](.github/workflows/ci.yml).
 - **Local mode:** `server/` runs Express + SQLite (`server/flashcards.db`), uses Playwright for popup login or the extension for capture, and calls judges/Gemini directly without Redis.
 - **Hosted / Multi-user & Demo modes:** `store.js` switches to PostgreSQL (`DATABASE_URL`) with per-user row isolation (`user_id`), optional Redis/BullMQ (`REDIS_URL`) caching & queues, and HTTPS extension capture (`DEMO_MODE=true` isolates guest state into browser `localStorage`).
 
+<details>
+<summary><strong>Keyboard Shortcuts</strong> — Deck &amp; Today's Work navigation keys</summary>
+
 <br>
 
-## Project Structure
+| Key | Action |
+|---|---|
+| `Space` | Flip the current card (Deck and Today's Work) |
+| `→` | Next card (Deck) |
+| `←` | Previous card (Deck) |
+| `S` | Shuffle to a random card in the current filtered deck |
+
+</details>
+
+<details>
+<summary><strong>Project Structure</strong> — Full repository layout (<code>Super-HaLeeCo/</code>)</summary>
+
+<br>
 
 ```
 Super-HaLeeCo/                  # Repository root (app name: HaLeeCo)
@@ -269,6 +272,7 @@ Super-HaLeeCo/                  # Repository root (app name: HaLeeCo)
 ├── docs/
 │   ├── architecture.png
 │   ├── banner.png
+│   ├── divider.svg
 │   ├── DESIGN.md
 │   ├── EXPERIMENTS.md
 │   ├── LOAD_TEST.md
@@ -284,7 +288,11 @@ Super-HaLeeCo/                  # Repository root (app name: HaLeeCo)
 └── README.md
 ```
 
-<br>
+</details>
+
+<div align="right"><sub><a href="#top">Back to top ↑</a></sub></div>
+
+<img src="docs/divider.svg" alt="" width="100%">
 
 ## Known Issues & Roadmap
 
@@ -301,4 +309,6 @@ Released under the [MIT License](LICENSE).
 
 ## Author & Contact
 
-Built by **Mahimaa** — [GitHub (@mahimaapriyadharshinis)](https://github.com/mahimaapriyadharshinis) · *(add your LinkedIn URL here)*
+Built by **Mahimaa** — [GitHub (@mahimaapriyadharshinis)](https://github.com/mahimaapriyadharshinis)
+
+<div align="right"><sub><a href="#top">Back to top ↑</a></sub></div>
