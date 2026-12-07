@@ -409,18 +409,20 @@ export default function DailyWork({
 
   async function handleCardDone(slug: string) {
     setError('');
+    const willFinishAll =
+      dailySet !== null &&
+      dailySet.slugs.length > 0 &&
+      dailySet.completedSlugs.length + 1 >= dailySet.slugs.length;
+    setBurst((prev) => ({
+      key: prev.key + 1,
+      intensity: willFinishAll ? 'big' : 'normal',
+      variant: 'celebrate',
+      badge: '+1 PT!',
+    }));
     try {
       const updated = await completeDailyCard(slug);
       setDailySet(updated);
       onActivityChange?.();
-      const allCardsFinished =
-        updated.completedSlugs.length >= updated.slugs.length && updated.slugs.length > 0;
-      setBurst((prev) => ({
-        key: prev.key + 1,
-        intensity: allCardsFinished ? 'big' : 'normal',
-        variant: 'celebrate',
-        badge: '+1 PT!',
-      }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to mark card complete');
     }
@@ -446,6 +448,12 @@ export default function DailyWork({
     setError('');
     const correct = optionIndex === item.correctIndex;
     setSelectedChoices((prev) => ({ ...prev, [item.slug]: optionIndex }));
+    setBurst((prev) => ({
+      key: prev.key + 1,
+      intensity: 'normal',
+      variant: correct ? 'celebrate' : 'ohno',
+      badge: correct ? '+2 PTS!' : 'OH NO!',
+    }));
     try {
       const updated = await answerDailyQuiz(item.slug, correct, { hintUsed });
       setDailySet(updated);
@@ -454,12 +462,6 @@ export default function DailyWork({
       );
       setQuizFinishedView(false);
       onActivityChange?.();
-      setBurst((prev) => ({
-        key: prev.key + 1,
-        intensity: 'normal',
-        variant: correct ? 'celebrate' : 'ohno',
-        badge: correct ? '+2 PTS!' : 'OH NO!',
-      }));
     } catch (err) {
       setSelectedChoices((prev) => {
         const copy = { ...prev };

@@ -531,8 +531,8 @@ select:focus {
 
 @keyframes pixel-glitter-float {
   0% {
-    opacity: 0;
-    transform: translateY(10px) scale(0.9);
+    opacity: 1;
+    transform: translateY(4px) scale(0.96);
   }
   18% {
     opacity: 1;

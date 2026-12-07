@@ -176,11 +176,11 @@ export default function PixelGlitterBurst({
       };
     });
 
-    const sparkles: Sparkle[] = Array.from({ length: sparkleCount }, () => ({
+    const sparkles: Sparkle[] = Array.from({ length: sparkleCount }, (_, i) => ({
       x: 12 + Math.random() * (width - 24),
       y: 12 + Math.random() * (height - 24),
-      startFrame: Math.floor(Math.random() * (totalFrames * 0.55)),
-      duration: 10 + Math.floor(Math.random() * 12),
+      startFrame: i < Math.ceil(sparkleCount * 0.65) ? 0 : Math.floor(Math.random() * 8),
+      duration: 12 + Math.floor(Math.random() * 14),
       maxRadius: Math.random() < 0.45 ? 3 : 2,
     }));
 
@@ -192,8 +192,8 @@ export default function PixelGlitterBurst({
             vx: (Math.random() - 0.5) * 2.6,
             vy: i % 2 === 0 ? -(0.8 + Math.random() * 2.1) : 0.8 + Math.random() * 2.1,
             px: i % 3 === 0 ? 3 : 2,
-            startFrame: Math.floor(Math.random() * 16),
-            life: 16 + Math.floor(Math.random() * 14),
+            startFrame: i < 22 ? 0 : Math.floor(Math.random() * 6),
+            life: 20 + Math.floor(Math.random() * 14),
             phase: Math.random() * Math.PI * 2,
             withBang: true,
           }))
@@ -201,8 +201,8 @@ export default function PixelGlitterBurst({
 
     let frame = 0;
     let rafId = 0;
-    let lastTick = performance.now();
     const frameMs = 42;
+    let lastTick = performance.now() - frameMs;
 
     function drawFrame(now: number) {
       if (!ctx) return;
@@ -304,7 +304,7 @@ export default function PixelGlitterBurst({
       }
     }
 
-    rafId = requestAnimationFrame(drawFrame);
+    drawFrame(performance.now());
     return () => cancelAnimationFrame(rafId);
   }, [burstKey, intensity, variant]);
 
