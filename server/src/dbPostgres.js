@@ -26,6 +26,46 @@ export function getPgPool() {
   return pool;
 }
 
+export const PG_SCHEMA_TABLES = [
+  'users',
+  'problems',
+  'activity',
+  'card_reviews',
+  'daily_sets',
+  'app_meta',
+  'review_events',
+  'job_logs',
+  'reminder_log',
+  'submission_attempts',
+];
+
+/**
+ * Enable PostgreSQL Row Level Security on every app table with no permissive
+ * policies (default-deny for Supabase PostgREST anon/authenticated roles) while
+ * leaving direct backend connections (table owner / BYPASSRLS) unaffected.
+ */
+export function buildPgRlsLockdownSql(tables = PG_SCHEMA_TABLES) {
+  const enableRls = tables
+    .map((table) => `ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;`)
+    .join('\n    ');
+  const tableList = tables.join(', ');
+  return `
+    ${enableRls}
+
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON TABLE ${tableList} FROM anon;
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON TABLE ${tableList} FROM authenticated;
+      END IF;
+    EXCEPTION
+      WHEN insufficient_privilege THEN NULL;
+    END $$;
+  `;
+}
+
 export async function ensurePgSchema() {
   if (schemaReady) return;
   const p = getPgPool();
@@ -153,6 +193,7 @@ export async function ensurePgSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_attempts_user_slug ON submission_attempts (user_id, slug);
   `);
+  await p.query(buildPgRlsLockdownSql());
   schemaReady = true;
 }
 

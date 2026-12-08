@@ -289,4 +289,25 @@ describe('Multi-user isolation, auth, caching, rate limits, queues, and AI/ML', 
       delete process.env.REMINDER_SECRET;
     }
   }, 30000);
+
+  it('enables PostgreSQL Row Level Security and revokes PostgREST roles for every schema table', async () => {
+    const fs = await import('node:fs');
+    const { PG_SCHEMA_TABLES, buildPgRlsLockdownSql } = await import('../src/dbPostgres.js');
+    const src = fs.readFileSync(new URL('../src/dbPostgres.js', import.meta.url), 'utf8');
+    const createdTables = [...src.matchAll(/CREATE TABLE IF NOT EXISTS\s+([a-z_]+)/g)].map(
+      (m) => m[1]
+    );
+
+    expect(createdTables.length).toBeGreaterThan(0);
+    expect(new Set(PG_SCHEMA_TABLES)).toEqual(new Set(createdTables));
+
+    const lockdownSql = buildPgRlsLockdownSql();
+    for (const table of createdTables) {
+      expect(lockdownSql).toContain(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;`);
+    }
+    expect(lockdownSql).toContain('FROM anon');
+    expect(lockdownSql).toContain('FROM authenticated');
+    expect(lockdownSql).not.toMatch(/FORCE ROW LEVEL SECURITY/i);
+    expect(lockdownSql).not.toMatch(/CREATE POLICY/i);
+  });
 });
