@@ -103,9 +103,7 @@ async function pickDailySlugs(excludeSlugs = [], count = DAILY_SIZE, userId = DE
 }
 
 async function hydrate(set, userId = DEFAULT_USER_ID) {
-  const cards = (await Promise.all(set.slugs.map((slug) => store.getProblem(slug, userId)))).filter(
-    Boolean
-  );
+  const cards = await store.getProblemsBySlugs(set.slugs, userId);
   const validSlugs = new Set(cards.map((c) => c.slug));
   return {
     ...set,

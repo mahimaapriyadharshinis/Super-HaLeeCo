@@ -409,10 +409,16 @@ export default function DailyWork({
 
   async function handleCardDone(slug: string) {
     setError('');
+    const prevSet = dailySet;
     const willFinishAll =
       dailySet !== null &&
       dailySet.slugs.length > 0 &&
       dailySet.completedSlugs.length + 1 >= dailySet.slugs.length;
+    setDailySet((prev) =>
+      prev && !prev.completedSlugs.includes(slug)
+        ? { ...prev, completedSlugs: [...prev.completedSlugs, slug] }
+        : prev
+    );
     setBurst((prev) => ({
       key: prev.key + 1,
       intensity: willFinishAll ? 'big' : 'normal',
@@ -421,9 +427,16 @@ export default function DailyWork({
     }));
     try {
       const updated = await completeDailyCard(slug);
-      setDailySet(updated);
+      setDailySet((prev) => {
+        if (!prev || prev.date !== updated.date) return updated;
+        const mergedCompleted = Array.from(
+          new Set([...updated.completedSlugs, ...prev.completedSlugs])
+        );
+        return { ...updated, completedSlugs: mergedCompleted };
+      });
       onActivityChange?.();
     } catch (err) {
+      setDailySet(prevSet);
       setError(err instanceof Error ? err.message : 'Failed to mark card complete');
     }
   }

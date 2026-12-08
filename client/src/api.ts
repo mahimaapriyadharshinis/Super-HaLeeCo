@@ -341,15 +341,18 @@ export async function pollJob<T>(
   onProgress?: (job: JobStatus<T>) => void
 ): Promise<T> {
   while (true) {
-    const job = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`).then((r) =>
-      json<JobStatus<T>>(r)
-    );
+    const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+    if (res.status === 429 || res.status === 503) {
+      await new Promise((r) => setTimeout(r, 3000));
+      continue;
+    }
+    const job = await json<JobStatus<T>>(res);
     onProgress?.(job);
     if (job.status === 'completed') return job.result as T;
     if (job.status === 'failed') {
       throw new Error(job.error || 'Background job failed');
     }
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 1500));
   }
 }
 

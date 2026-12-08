@@ -15,8 +15,12 @@ export function getPgPool() {
     pool = new Pool({
       connectionString: url,
       ssl: process.env.PG_SSL === 'false' || isLocal ? false : { rejectUnauthorized: false },
-      max: Number(process.env.PG_POOL_MAX || 20),
-      idleTimeoutMillis: 30000,
+      max: Number(process.env.PG_POOL_MAX || 5),
+      idleTimeoutMillis: 10000,
+      connectionTimeoutMillis: 10000,
+    });
+    pool.on('error', () => {
+      // Idle connection closed by upstream pooler; pool will open a fresh one on demand
     });
   }
   return pool;
@@ -427,13 +431,7 @@ export async function listProblems(
   }));
 }
 
-export async function getProblem(slug, userId = DEFAULT_USER_ID) {
-  const { rows } = await q('SELECT * FROM problems WHERE user_id = $1 AND slug = $2', [
-    userId,
-    slug,
-  ]);
-  const row = rows[0];
-  if (!row) return null;
+function mapProblemRow(row) {
   return {
     slug: row.slug,
     questionId: row.question_id,
@@ -453,6 +451,24 @@ export async function getProblem(slug, userId = DEFAULT_USER_ID) {
     companies: parseJsonField(row.companies, []),
     bookmarkCategory: row.bookmark_category || null,
   };
+}
+
+export async function getProblem(slug, userId = DEFAULT_USER_ID) {
+  const { rows } = await q('SELECT * FROM problems WHERE user_id = $1 AND slug = $2', [
+    userId,
+    slug,
+  ]);
+  return rows[0] ? mapProblemRow(rows[0]) : null;
+}
+
+export async function getProblemsBySlugs(slugs = [], userId = DEFAULT_USER_ID) {
+  if (!Array.isArray(slugs) || slugs.length === 0) return [];
+  const { rows } = await q(
+    'SELECT * FROM problems WHERE user_id = $1 AND slug = ANY($2::text[])',
+    [userId, slugs]
+  );
+  const bySlug = new Map(rows.map((r) => [r.slug, mapProblemRow(r)]));
+  return slugs.map((s) => bySlug.get(s)).filter(Boolean);
 }
 
 export async function listBookmarkCategories(userId = DEFAULT_USER_ID) {
@@ -737,22 +753,31 @@ export async function listReviewEvents(userId = DEFAULT_USER_ID) {
 
 export async function recordSubmissionAttempts(attempts = [], userId = DEFAULT_USER_ID) {
   if (!Array.isArray(attempts) || attempts.length === 0) return;
-  for (const a of attempts) {
-    if (!a?.slug) continue;
-    const subId = a.submissionId ? String(a.submissionId) : `attempt-${crypto.randomUUID()}`;
-    await q(
-      `INSERT INTO submission_attempts (user_id, submission_id, slug, status, accepted, lang, submitted_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT(user_id, submission_id) DO NOTHING`,
-      [
+  const valid = attempts.filter((a) => Boolean(a?.slug));
+  const CHUNK = 100;
+  for (let i = 0; i < valid.length; i += CHUNK) {
+    const slice = valid.slice(i, i + CHUNK);
+    const values = [];
+    const params = [];
+    let p = 1;
+    for (const a of slice) {
+      const subId = a.submissionId ? String(a.submissionId) : `attempt-${crypto.randomUUID()}`;
+      values.push(`($${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++}, $${p++})`);
+      params.push(
         userId,
         subId,
         String(a.slug),
         String(a.status || 'Unknown'),
         !!a.accepted,
         a.lang ? String(a.lang) : '',
-        Number(a.submittedAt || Math.floor(Date.now() / 1000)),
-      ]
+        Number(a.submittedAt || Math.floor(Date.now() / 1000))
+      );
+    }
+    await q(
+      `INSERT INTO submission_attempts (user_id, submission_id, slug, status, accepted, lang, submitted_at)
+       VALUES ${values.join(', ')}
+       ON CONFLICT(user_id, submission_id) DO NOTHING`,
+      params
     );
   }
 }

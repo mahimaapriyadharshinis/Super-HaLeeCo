@@ -75,6 +75,8 @@ export default function App() {
   const [showAddPanel, setShowAddPanel] = useState(false);
   const pendingSlugRef = useRef<string | null>(null);
   const shuffleSeenRef = useRef<Set<string>>(new Set());
+  const problemCacheRef = useRef<Map<string, ProblemDetail>>(new Map());
+  const lastPingRef = useRef<number>(0);
   const lastScrollZoneRef = useRef<'sidebar' | 'main'>('main');
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [loginState, setLoginState] = useState<LoginState | null>(null);
@@ -144,6 +146,7 @@ export default function App() {
   }, [difficulty, tag, search, sourceFilter, companyFilter, bookmarkFilter]);
 
   const reloadAllUserState = useCallback(() => {
+    problemCacheRef.current.clear();
     fetchConfig()
       .then((c) => {
         setAiEnabled(c.aiEnabled);
@@ -230,16 +233,39 @@ export default function App() {
       return;
     }
     let cancelled = false;
-    fetchProblem(slug)
-      .then((detail) => {
-        if (!cancelled) setCurrent(detail);
-      })
-      .catch(() => {});
-    pingActivity()
-      .then((act) => {
-        if (!cancelled) setActivity(act);
-      })
-      .catch(() => {});
+    const cached = problemCacheRef.current.get(slug);
+    if (cached) {
+      setCurrent(cached);
+    } else {
+      fetchProblem(slug)
+        .then((detail) => {
+          problemCacheRef.current.set(slug, detail);
+          if (!cancelled) setCurrent(detail);
+        })
+        .catch(() => {});
+    }
+
+    // Prefetch adjacent cards in the background so NEXT / PREV renders instantaneously
+    for (const neighborIdx of [index + 1, index + 2, index - 1]) {
+      const neighborSlug = problems[neighborIdx]?.slug;
+      if (neighborSlug && !problemCacheRef.current.has(neighborSlug)) {
+        fetchProblem(neighborSlug)
+          .then((detail) => {
+            problemCacheRef.current.set(neighborSlug, detail);
+          })
+          .catch(() => {});
+      }
+    }
+
+    const now = Date.now();
+    if (now - lastPingRef.current > 30_000) {
+      lastPingRef.current = now;
+      pingActivity()
+        .then((act) => {
+          if (!cancelled) setActivity(act);
+        })
+        .catch(() => {});
+    }
     return () => {
       cancelled = true;
     };
@@ -464,6 +490,7 @@ export default function App() {
       setSyncMessage(
         `Synced ${summary.updated} new/updated, ${summary.skipped} already up to date (of ${summary.totalAccepted} accepted).`
       );
+      problemCacheRef.current.clear();
       loadProblems();
       fetchTags()
         .then(setTags)
@@ -546,6 +573,7 @@ export default function App() {
     try {
       const parsed = JSON.parse(await file.text());
       await importBackupData(parsed);
+      problemCacheRef.current.clear();
       loadProblems();
       refreshActivity();
       fetchTags().then(setTags).catch(() => {});
@@ -578,6 +606,7 @@ export default function App() {
     if (!current) return;
     try {
       const updated = await updateProblem(current.slug, { code, lang });
+      problemCacheRef.current.set(updated.slug, updated);
       setCurrent(updated);
     } catch {
       // Preserve editing state / avoid unhandled rejection
@@ -587,6 +616,7 @@ export default function App() {
   async function handleDeleteProblem(slug: string) {
     try {
       await deleteProblem(slug);
+      problemCacheRef.current.delete(slug);
       loadProblems();
       fetchTags()
         .then(setTags)
@@ -602,6 +632,7 @@ export default function App() {
   async function handleBookmark(slug: string, category: string | null) {
     try {
       const updated = await updateProblem(slug, { bookmarkCategory: category });
+      problemCacheRef.current.set(updated.slug, updated);
       if (current?.slug === slug) setCurrent(updated);
       setProblems((prev) =>
         prev.map((p) =>

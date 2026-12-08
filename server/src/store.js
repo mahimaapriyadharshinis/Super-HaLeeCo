@@ -60,6 +60,9 @@ export async function listProblems(filters = {}, userId = DEFAULT_USER_ID) {
 export async function getProblem(slug, userId = DEFAULT_USER_ID) {
   return backend().getProblem(slug, userId);
 }
+export async function getProblemsBySlugs(slugs, userId = DEFAULT_USER_ID) {
+  return backend().getProblemsBySlugs(slugs, userId);
+}
 export async function listBookmarkCategories(userId = DEFAULT_USER_ID) {
   return backend().listBookmarkCategories(userId);
 }

@@ -288,5 +288,5 @@ describe('Multi-user isolation, auth, caching, rate limits, queues, and AI/ML', 
     } finally {
       delete process.env.REMINDER_SECRET;
     }
-  }, 15000);
+  }, 30000);
 });

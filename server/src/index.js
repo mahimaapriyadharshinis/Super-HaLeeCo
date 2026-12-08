@@ -196,7 +196,8 @@ function requireUserIfMultiTenant(req, res, next) {
 }
 
 // Rate limiters
-const apiLimiter = createRateLimiter({ name: 'api', windowMs: 60_000, max: 180 });
+const apiLimiter = createRateLimiter({ name: 'api', windowMs: 60_000, max: 360 });
+const jobPollLimiter = createRateLimiter({ name: 'jobs', windowMs: 60_000, max: 240 });
 const authLimiter = createRateLimiter({
   name: 'auth',
   windowMs: 15 * 60_000,
@@ -237,7 +238,10 @@ app.get('/api/metrics', requireUserIfMultiTenant, async (_req, res) => {
   });
 });
 
-app.use('/api', apiLimiter);
+app.use('/api', (req, res, next) => {
+  if (req.path.startsWith('/jobs/')) return next();
+  return apiLimiter(req, res, next);
+});
 
 // ---- App Config & Multi-user Authentication ----
 
@@ -720,7 +724,7 @@ app.post('/api/sync', requireUserIfMultiTenant, async (req, res) => {
   res.status(202).json(job);
 });
 
-app.get('/api/jobs/:id', requireUserIfMultiTenant, async (req, res) => {
+app.get('/api/jobs/:id', jobPollLimiter, requireUserIfMultiTenant, async (req, res) => {
   const job = await store.getJobRecord(req.params.id, resolveUserId(req));
   if (!job) return res.status(404).json({ error: 'Job not found' });
   res.json(job);

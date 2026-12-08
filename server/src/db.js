@@ -565,11 +565,7 @@ export function listProblems(
     }));
 }
 
-export function getProblem(slug, userId = DEFAULT_USER_ID) {
-  const row = db
-    .prepare('SELECT * FROM problems WHERE user_id = ? AND slug = ?')
-    .get(userId, slug);
-  if (!row) return null;
+function mapProblemRow(row) {
   return {
     slug: row.slug,
     questionId: row.question_id,
@@ -589,6 +585,23 @@ export function getProblem(slug, userId = DEFAULT_USER_ID) {
     companies: JSON.parse(row.companies || '[]'),
     bookmarkCategory: row.bookmark_category || null,
   };
+}
+
+export function getProblem(slug, userId = DEFAULT_USER_ID) {
+  const row = db
+    .prepare('SELECT * FROM problems WHERE user_id = ? AND slug = ?')
+    .get(userId, slug);
+  return row ? mapProblemRow(row) : null;
+}
+
+export function getProblemsBySlugs(slugs = [], userId = DEFAULT_USER_ID) {
+  if (!Array.isArray(slugs) || slugs.length === 0) return [];
+  const placeholders = slugs.map(() => '?').join(',');
+  const rows = db
+    .prepare(`SELECT * FROM problems WHERE user_id = ? AND slug IN (${placeholders})`)
+    .all(userId, ...slugs);
+  const bySlug = new Map(rows.map((r) => [r.slug, mapProblemRow(r)]));
+  return slugs.map((s) => bySlug.get(s)).filter(Boolean);
 }
 
 export function listBookmarkCategories(userId = DEFAULT_USER_ID) {
