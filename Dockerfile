@@ -31,7 +31,8 @@ COPY --from=build /app/server server
 COPY --from=build /app/client/dist client/dist
 COPY package.json package-lock.json ./
 COPY litestream.yml docker-entrypoint.sh ./
-RUN chmod +x docker-entrypoint.sh
+RUN chmod +x docker-entrypoint.sh && mkdir -p /app/server && chown -R node:node /app
 
+USER node
 EXPOSE 5174
 ENTRYPOINT ["./docker-entrypoint.sh"]

@@ -113,8 +113,14 @@ export async function cacheInvalidatePrefix(prefix) {
     const client = getRedisClient();
     if (redisHealthy) {
       try {
-        const keys = await client.keys(`${prefix}*`);
-        if (keys.length > 0) await client.del(keys);
+        let cursor = '0';
+        do {
+          const [nextCursor, keys] = await client.scan(cursor, 'MATCH', `${prefix}*`, 'COUNT', 100);
+          cursor = String(nextCursor);
+          if (Array.isArray(keys) && keys.length > 0) {
+            await client.del(keys);
+          }
+        } while (cursor !== '0');
       } catch {
         // Ignore
       }

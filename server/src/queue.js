@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Queue, Worker } from 'bullmq';
 import Redis from 'ioredis';
 import * as store from './store.js';
+import { encryptSecret, decryptSecret } from './auth.js';
 import { runSync } from './sync.js';
 import { getOrGenerateQuiz } from './daily.js';
 import { cacheInvalidatePrefix } from './cache.js';
@@ -11,7 +12,37 @@ const QUEUE_NAME = 'haleeco-jobs';
 let bullQueue = null;
 let bullWorker = null;
 
+export function encryptJobPayload(payload = {}) {
+  if (!payload || typeof payload !== 'object') return {};
+  const out = { ...payload };
+  if (typeof out.apiKey === 'string' && out.apiKey) {
+    out.apiKey = encryptSecret(out.apiKey);
+  }
+  if (out.credentials && typeof out.credentials === 'object') {
+    out.credentials = {
+      session: out.credentials.session ? encryptSecret(out.credentials.session) : undefined,
+      csrfToken: out.credentials.csrfToken ? encryptSecret(out.credentials.csrfToken) : undefined,
+    };
+  }
+  return out;
+}
+
+export function decryptJobPayload(payload = {}) {
+  if (!payload || typeof payload !== 'object') return {};
+  const out = { ...payload };
+  if (typeof out.apiKey === 'string' && out.apiKey) {
+    out.apiKey = decryptSecret(out.apiKey) || undefined;
+  }
+  if (out.credentials && typeof out.credentials === 'object') {
+    const session = out.credentials.session ? decryptSecret(out.credentials.session) : null;
+    const csrfToken = out.credentials.csrfToken ? decryptSecret(out.credentials.csrfToken) : null;
+    out.credentials = session && csrfToken ? { session, csrfToken } : undefined;
+  }
+  return out;
+}
+
 async function processJobPayload({ jobId, type, userId, payload }) {
+  const resolved = decryptJobPayload(payload);
   await store.updateJobRecord(jobId, {
     status: 'active',
     progress: 5,
@@ -19,13 +50,20 @@ async function processJobPayload({ jobId, type, userId, payload }) {
   });
 
   if (type === 'sync-submissions') {
+    let credentials = resolved.credentials;
+    if (!credentials && userId) {
+      const user = await store.findUserById(userId);
+      if (user?.leetcodeSession && user?.leetcodeCsrfToken) {
+        credentials = { session: user.leetcodeSession, csrfToken: user.leetcodeCsrfToken };
+      }
+    }
     const summary = await runSync({
       userId,
-      credentials: payload.credentials,
-      knownSubmissions: payload.knownSubmissions,
-      excludeSlugs: payload.excludeSlugs,
-      batchLimit: payload.batchLimit ?? Infinity,
-      persist: payload.persist ?? true,
+      credentials,
+      knownSubmissions: resolved.knownSubmissions,
+      excludeSlugs: resolved.excludeSlugs,
+      batchLimit: resolved.batchLimit ?? Infinity,
+      persist: resolved.persist ?? true,
       onProgress: (p) => {
         const pct =
           p.phase === 'detail' && p.total > 0
@@ -50,7 +88,7 @@ async function processJobPayload({ jobId, type, userId, payload }) {
   }
 
   if (type === 'generate-quiz') {
-    const quiz = await getOrGenerateQuiz(payload.apiKey, userId, (pct, title) => {
+    const quiz = await getOrGenerateQuiz(resolved.apiKey, userId, (pct, title) => {
       store
         .updateJobRecord(jobId, {
           progress: Math.min(95, Math.max(10, pct)),
@@ -113,13 +151,20 @@ export async function enqueueJob(type, userId, payload = {}) {
     message: 'Queued in background worker…',
   });
 
+  const encryptedPayload = encryptJobPayload(payload);
+
   if (process.env.REDIS_URL?.trim()) {
     try {
       initQueueWorker();
       await bullQueue.add(
         type,
-        { jobId, type, userId, payload },
-        { attempts: 2, backoff: { type: 'exponential', delay: 1000 } }
+        { jobId, type, userId, payload: encryptedPayload },
+        {
+          attempts: 2,
+          backoff: { type: 'exponential', delay: 1000 },
+          removeOnComplete: { count: 100 },
+          removeOnFail: { count: 100 },
+        }
       );
       return { jobId, status: 'queued', backend: 'bullmq-redis' };
     } catch (err) {
@@ -130,7 +175,7 @@ export async function enqueueJob(type, userId, payload = {}) {
   // Zero-config in-process async runner when Redis isn't provisioned
   setImmediate(async () => {
     try {
-      await processJobPayload({ jobId, type, userId, payload });
+      await processJobPayload({ jobId, type, userId, payload: encryptedPayload });
     } catch (err) {
       await store.updateJobRecord(jobId, {
         status: 'failed',

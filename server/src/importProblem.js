@@ -15,7 +15,11 @@ export async function importPublicProblem(
   let slug, title, difficulty, tags, contentHtml, sourceUrl, questionId, sampleTestcase, exampleTestcases;
 
   if (platform === 'leetcode') {
-    const q = await fetchPublicQuestion(id);
+    const cleanId = String(id || '').trim();
+    if (!/^[a-z0-9-]{1,120}$/i.test(cleanId)) {
+      throw new Error(`Invalid LeetCode problem slug "${id}"`);
+    }
+    const q = await fetchPublicQuestion(cleanId);
     slug = q.titleSlug;
     title = q.title;
     difficulty = q.difficulty;
@@ -26,7 +30,12 @@ export async function importPublicProblem(
     sampleTestcase = q.sampleTestCase;
     exampleTestcases = q.exampleTestcases;
   } else if (platform === 'codeforces') {
-    const [contestId, index] = id.split(':');
+    const cleanId = String(id || '').trim();
+    const match = cleanId.match(/^(\d{1,7}):([A-Za-z0-9]{1,5})$/);
+    if (!match) {
+      throw new Error(`Invalid Codeforces problem ID "${id}" (expected "<contestId>:<index>")`);
+    }
+    const [, contestId, index] = match;
     const p = await fetchCodeforcesStatement(contestId, index);
     slug = `cf-${contestId}-${index.toLowerCase()}`;
     title = `${contestId}${index}. ${p.title}`;
@@ -35,7 +44,11 @@ export async function importPublicProblem(
     contentHtml = p.contentHtml;
     sourceUrl = `https://codeforces.com/problemset/problem/${contestId}/${index}`;
   } else if (platform === 'hackerrank') {
-    const c = await fetchHackerRankChallengeDetail(id);
+    const cleanId = String(id || '').trim();
+    if (!/^[a-z0-9_-]{1,120}$/i.test(cleanId)) {
+      throw new Error(`Invalid HackerRank problem slug "${id}"`);
+    }
+    const c = await fetchHackerRankChallengeDetail(cleanId);
     slug = `hr-${c.slug}`;
     title = c.title;
     difficulty = c.difficulty;

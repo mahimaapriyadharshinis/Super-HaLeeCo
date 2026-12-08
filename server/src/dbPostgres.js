@@ -8,13 +8,24 @@ const { Pool } = pg;
 let pool = null;
 let schemaReady = false;
 
+export function buildPgSslConfig(url) {
+  const isLocal = /@(localhost|127\.0\.0\.1|postgres)(:|\/)/i.test(url);
+  if (process.env.PG_SSL === 'false' || isLocal) return false;
+  const rawCa = process.env.PG_SSL_CA?.trim();
+  if (rawCa) {
+    return { ca: rawCa.replace(/\\n/g, '\n'), rejectUnauthorized: true };
+  }
+  return {
+    rejectUnauthorized: process.env.PG_SSL_REJECT_UNAUTHORIZED === 'true',
+  };
+}
+
 export function getPgPool() {
   if (!pool) {
     const url = process.env.DATABASE_URL || '';
-    const isLocal = /@(localhost|127\.0\.0\.1|postgres)(:|\/)/i.test(url);
     pool = new Pool({
       connectionString: url,
-      ssl: process.env.PG_SSL === 'false' || isLocal ? false : { rejectUnauthorized: false },
+      ssl: buildPgSslConfig(url),
       max: Number(process.env.PG_POOL_MAX || 5),
       idleTimeoutMillis: 10000,
       connectionTimeoutMillis: 10000,

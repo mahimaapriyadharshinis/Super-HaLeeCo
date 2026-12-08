@@ -98,7 +98,12 @@ export async function fetchRandomCodeforcesProblemByTopic(topicSlug, excludeIds 
 }
 
 export async function fetchCodeforcesStatement(contestId, index) {
-  const url = `https://codeforces.com/problemset/problem/${contestId}/${index}`;
+  const cleanContest = String(contestId || '').trim();
+  const cleanIndex = String(index || '').trim();
+  if (!/^\d{1,7}$/.test(cleanContest) || !/^[A-Za-z0-9]{1,5}$/.test(cleanIndex)) {
+    throw new Error(`Invalid Codeforces problem identifier "${contestId}:${index}"`);
+  }
+  const url = `https://codeforces.com/problemset/problem/${cleanContest}/${cleanIndex}`;
   let html;
   try {
     html = await curlGet(url);

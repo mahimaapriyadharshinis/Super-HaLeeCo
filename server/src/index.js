@@ -73,6 +73,21 @@ dotenv.config({ path: path.join(__dirname, '..', '..', '.env') });
 export const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+const allowedOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const allowedExtensionIds = new Set(
+  (process.env.ALLOWED_EXTENSION_IDS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+);
+const connectSrcOrigins = ["'self'", ...allowedOrigins];
+if (process.env.RENDER_EXTERNAL_URL?.trim()) {
+  connectSrcOrigins.push(process.env.RENDER_EXTERNAL_URL.trim());
+}
+
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -90,7 +105,7 @@ app.use((_req, res, next) => {
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: https:",
-      "connect-src 'self' https://*.onrender.com",
+      `connect-src ${connectSrcOrigins.join(' ')}`,
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -99,17 +114,16 @@ app.use((_req, res, next) => {
   );
   next();
 });
-const allowedOrigins = (process.env.CORS_ORIGIN || '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
 app.use(
   cors({
     origin(origin, cb) {
       if (!origin) return cb(null, true);
+      if (origin.startsWith('chrome-extension://') || origin.startsWith('extension://')) {
+        if (allowedExtensionIds.size === 0) return cb(null, true);
+        const extId = origin.split('://')[1]?.split('/')[0] || '';
+        return cb(null, allowedExtensionIds.has(extId));
+      }
       if (
-        origin.startsWith('chrome-extension://') ||
-        origin.startsWith('extension://') ||
         origin.startsWith('http://localhost:') ||
         origin.startsWith('http://127.0.0.1:') ||
         allowedOrigins.includes(origin) ||
@@ -122,7 +136,11 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '20mb' }));
+const defaultJsonParser = express.json({ limit: '5mb' });
+const backupJsonParser = express.json({ limit: '20mb' });
+app.use((req, res, next) =>
+  req.path === '/api/backup' ? backupJsonParser(req, res, next) : defaultJsonParser(req, res, next)
+);
 app.use(requestLogger);
 
 function isIsolatedMode() {
@@ -188,11 +206,24 @@ function resolveUserId(req) {
 
 function requireUserIfMultiTenant(req, res, next) {
   const strict =
+    store.isPostgresEnabled() || isIsolatedMode() || process.env.REQUIRE_AUTH === 'true';
+  if (strict && !req.user) {
+    return res.status(401).json({ error: 'Authentication required. Please log in.' });
+  }
+  next();
+}
+
+function requireUserForNonDemo(req, res, next) {
+  const strict =
     (store.isPostgresEnabled() && !isIsolatedMode()) || process.env.REQUIRE_AUTH === 'true';
   if (strict && !req.user) {
     return res.status(401).json({ error: 'Authentication required. Please log in.' });
   }
   next();
+}
+
+function isValidProblemSlug(slug) {
+  return typeof slug === 'string' && /^[a-z0-9._-]{1,140}$/i.test(slug);
 }
 
 // Rate limiters
@@ -369,7 +400,7 @@ app.post('/api/auth/disconnect', requireUserIfMultiTenant, async (req, res) => {
   res.json({ connected: false, username: null });
 });
 
-app.post('/api/auth/manual', requireUserIfMultiTenant, async (req, res) => {
+app.post('/api/auth/manual', requireUserForNonDemo, async (req, res) => {
   const { session, csrfToken } = req.body || {};
   if (!session || !csrfToken) {
     return res.status(400).json({ error: 'Both session and csrfToken are required' });
@@ -557,7 +588,7 @@ app.post('/api/backup', requireUserIfMultiTenant, async (req, res) => {
 });
 
 let companySyncInProgress = false;
-app.post('/api/companies/sync', requireUserIfMultiTenant, async (req, res) => {
+app.post('/api/companies/sync', requireUserForNonDemo, async (req, res) => {
   if (companySyncInProgress) {
     return res.status(409).json({ error: 'A company-tag sync is already running.' });
   }
@@ -627,11 +658,15 @@ app.get('/api/companies/catalog', async (_req, res) => {
 });
 
 app.get('/api/companies/:company/problems', async (req, res) => {
+  const company = String(req.params.company || '').trim();
+  if (!company || company.length > 80 || /[/\\]/.test(company)) {
+    return res.status(400).json({ error: 'Invalid company name.' });
+  }
   try {
-    const key = `companies:list:${req.params.company}`;
+    const key = `companies:list:${company}`;
     const cached = await cacheGet(key);
     if (cached) return res.json(cached);
-    const items = await fetchCompanyProblems(req.params.company);
+    const items = await fetchCompanyProblems(company);
     await cacheSet(key, items, 3600);
     res.json(items);
   } catch (err) {
@@ -640,6 +675,9 @@ app.get('/api/companies/:company/problems', async (req, res) => {
 });
 
 app.post('/api/problems/:slug/tag-company', requireUserIfMultiTenant, async (req, res) => {
+  if (!isValidProblemSlug(req.params.slug)) {
+    return res.status(400).json({ error: 'Invalid problem slug.' });
+  }
   const userId = resolveUserId(req);
   const problem = await store.getProblem(req.params.slug, userId);
   if (!problem) return res.status(404).json({ error: 'Not found' });
@@ -656,12 +694,18 @@ app.get('/api/tags', requireUserIfMultiTenant, async (req, res) => {
 });
 
 app.get('/api/problems/:slug', requireUserIfMultiTenant, async (req, res) => {
+  if (!isValidProblemSlug(req.params.slug)) {
+    return res.status(400).json({ error: 'Invalid problem slug.' });
+  }
   const problem = await store.getProblem(req.params.slug, resolveUserId(req));
   if (!problem) return res.status(404).json({ error: 'Not found' });
   res.json(problem);
 });
 
 app.patch('/api/problems/:slug', requireUserIfMultiTenant, async (req, res) => {
+  if (!isValidProblemSlug(req.params.slug)) {
+    return res.status(400).json({ error: 'Invalid problem slug.' });
+  }
   const userId = resolveUserId(req);
   if (!(await store.getProblem(req.params.slug, userId))) {
     return res.status(404).json({ error: 'Not found' });
@@ -673,6 +717,9 @@ app.patch('/api/problems/:slug', requireUserIfMultiTenant, async (req, res) => {
 });
 
 app.delete('/api/problems/:slug', requireUserIfMultiTenant, async (req, res) => {
+  if (!isValidProblemSlug(req.params.slug)) {
+    return res.status(400).json({ error: 'Invalid problem slug.' });
+  }
   const userId = resolveUserId(req);
   await store.deleteProblem(req.params.slug, userId);
   await cacheInvalidatePrefix(`analysis:${userId}`);
@@ -682,7 +729,7 @@ app.delete('/api/problems/:slug', requireUserIfMultiTenant, async (req, res) => 
 
 // ---- Background Sync & Job Status ----
 
-app.post('/api/sync', requireUserIfMultiTenant, async (req, res) => {
+app.post('/api/sync', requireUserForNonDemo, async (req, res) => {
   const userId = resolveUserId(req);
   const creds = getEffectiveLeetCodeCreds(req);
 
@@ -717,8 +764,9 @@ app.post('/api/sync', requireUserIfMultiTenant, async (req, res) => {
     return res.json(summary);
   }
 
+  const headerCreds = personalLeetCodeCreds(req);
   const job = await enqueueJob('sync-submissions', userId, {
-    credentials: creds || undefined,
+    ...(headerCreds ? { credentials: headerCreds } : {}),
     persist: true,
   });
   res.status(202).json(job);
@@ -807,10 +855,10 @@ app.get('/api/analysis/mistakes', requireUserIfMultiTenant, async (req, res) => 
   res.json(analyzeMistakes(events, attempts, problems));
 });
 
-app.post('/api/hints', requireUserIfMultiTenant, aiLimiter, async (req, res) => {
+app.post('/api/hints', requireUserForNonDemo, aiLimiter, async (req, res) => {
   const { slug, title, topic, contentHtml, code, question } = req.body || {};
   let problem = null;
-  if (slug) {
+  if (slug && isValidProblemSlug(slug) && !(isIsolatedMode() && !req.user)) {
     problem = await store.getProblem(slug, resolveUserId(req));
   }
   const hint = await generateSocraticHint({
@@ -881,6 +929,9 @@ app.post('/api/daily/more', requireUserIfMultiTenant, async (req, res) => {
 });
 
 app.post('/api/daily/complete', requireUserIfMultiTenant, async (req, res) => {
+  if (!isValidProblemSlug(req.body?.slug)) {
+    return res.status(400).json({ error: 'Invalid problem slug.' });
+  }
   try {
     res.json(await completeDailyCard(req.body.slug, resolveUserId(req)));
   } catch (err) {
@@ -902,7 +953,7 @@ app.post('/api/daily/quiz/job', requireUserIfMultiTenant, aiLimiter, async (req,
   res.status(202).json(job);
 });
 
-app.post('/api/daily/quiz', requireUserIfMultiTenant, aiLimiter, async (req, res) => {
+app.post('/api/daily/quiz', requireUserForNonDemo, aiLimiter, async (req, res) => {
   try {
     const cards = Array.isArray(req.body?.cards) ? req.body.cards : [];
     res.json(await generateQuizForCards(cards, personalGeminiKey(req)));
@@ -912,6 +963,9 @@ app.post('/api/daily/quiz', requireUserIfMultiTenant, aiLimiter, async (req, res
 });
 
 app.post('/api/daily/quiz/answer', requireUserIfMultiTenant, async (req, res) => {
+  if (!isValidProblemSlug(req.body?.slug)) {
+    return res.status(400).json({ error: 'Invalid problem slug.' });
+  }
   try {
     res.json(
       await answerQuizQuestion(req.body.slug, !!req.body.correct, {
@@ -983,7 +1037,7 @@ app.get('/api/smart-pick', requireUserIfMultiTenant, async (req, res) => {
   }
 });
 
-app.post('/api/smart-pick', requireUserIfMultiTenant, async (req, res) => {
+app.post('/api/smart-pick', requireUserForNonDemo, async (req, res) => {
   const platform = req.body?.platform || 'leetcode';
   try {
     const solved = Array.isArray(req.body?.solved)
@@ -999,7 +1053,7 @@ app.post('/api/smart-pick', requireUserIfMultiTenant, async (req, res) => {
   }
 });
 
-app.post('/api/problems/import', requireUserIfMultiTenant, aiLimiter, async (req, res) => {
+app.post('/api/problems/import', requireUserForNonDemo, aiLimiter, async (req, res) => {
   const { platform = 'leetcode', id, generateSolution: wantSolution, language } = req.body;
   const userId = resolveUserId(req);
   const persist = !isIsolatedMode() || !!req.user;
@@ -1017,7 +1071,9 @@ app.post('/api/problems/import', requireUserIfMultiTenant, aiLimiter, async (req
     }
     res.json(problem);
   } catch (err) {
-    res.status(err.message?.startsWith('Unknown platform') ? 400 : 500).json({ error: err.message });
+    const isClientErr =
+      err.message?.startsWith('Unknown platform') || err.message?.startsWith('Invalid ');
+    res.status(isClientErr ? 400 : 500).json({ error: err.message });
   }
 });
 

@@ -310,4 +310,91 @@ describe('Multi-user isolation, auth, caching, rate limits, queues, and AI/ML', 
     expect(lockdownSql).not.toMatch(/FORCE ROW LEVEL SECURITY/i);
     expect(lockdownSql).not.toMatch(/CREATE POLICY/i);
   });
+
+  it('encrypts BullMQ job secrets, validates problem slugs/IDs, and enforces DEMO_MODE state guards', async () => {
+    const { encryptJobPayload, decryptJobPayload } = await import('../src/queue.js');
+    const { buildPgSslConfig } = await import('../src/dbPostgres.js');
+    const { importPublicProblem } = await import('../src/importProblem.js');
+
+    const encrypted = encryptJobPayload({
+      apiKey: 'AIzaSecretKey123',
+      credentials: { session: 'lc_sess_secret', csrfToken: 'lc_csrf_secret' },
+      persist: true,
+    });
+    expect(encrypted.apiKey.startsWith('enc:v1:')).toBe(true);
+    expect(encrypted.apiKey).not.toContain('AIzaSecretKey123');
+    expect(encrypted.credentials.session.startsWith('enc:v1:')).toBe(true);
+    expect(encrypted.credentials.session).not.toContain('lc_sess_secret');
+    expect(encrypted.credentials.csrfToken.startsWith('enc:v1:')).toBe(true);
+
+    const decrypted = decryptJobPayload(encrypted);
+    expect(decrypted).toEqual({
+      apiKey: 'AIzaSecretKey123',
+      credentials: { session: 'lc_sess_secret', csrfToken: 'lc_csrf_secret' },
+      persist: true,
+    });
+
+    process.env.PG_SSL_CA = '-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE-----';
+    try {
+      const sslWithCa = buildPgSslConfig('postgres://user:pass@aws-0.pooler.supabase.com:5432/postgres');
+      expect(sslWithCa.rejectUnauthorized).toBe(true);
+      expect(sslWithCa.ca).toContain('\nabc\n');
+    } finally {
+      delete process.env.PG_SSL_CA;
+    }
+
+    await expect(importPublicProblem('codeforces', '../etc:A')).rejects.toThrow(/Invalid Codeforces/);
+    await expect(importPublicProblem('leetcode', '../../graphql')).rejects.toThrow(/Invalid LeetCode/);
+
+    const { app } = await import('../src/index.js');
+    function invoke(method, url) {
+      return new Promise((resolve) => {
+        const req = Object.assign(new EventEmitter(), {
+          method,
+          url,
+          originalUrl: url,
+          headers: { host: 'localhost' },
+          socket: { remoteAddress: '127.0.0.1' },
+          connection: { remoteAddress: '127.0.0.1' },
+        });
+        const res = {
+          statusCode: 200,
+          headersSent: false,
+          locals: {},
+          setHeader: () => {},
+          getHeader: () => undefined,
+          removeHeader: () => {},
+          getHeaders: () => ({}),
+          hasHeader: () => false,
+          writeHead: (code) => {
+            res.statusCode = code;
+          },
+          write: () => {},
+          end: () => {
+            res.headersSent = true;
+            resolve(res.statusCode);
+          },
+        };
+        app(req, res);
+      });
+    }
+
+    const prevDemo = process.env.DEMO_MODE;
+    const prevDbUrl = process.env.DATABASE_URL;
+    try {
+      delete process.env.DATABASE_URL;
+      delete process.env.DEMO_MODE;
+      expect(await invoke('GET', '/api/problems/..%2Fsecret')).toBe(400);
+
+      process.env.DEMO_MODE = 'true';
+      expect(await invoke('GET', '/api/problems')).toBe(401);
+      expect(await invoke('DELETE', '/api/problems/two-sum')).toBe(401);
+      expect(await invoke('GET', '/api/demo-deck')).toBe(200);
+    } finally {
+      if (prevDemo === undefined) delete process.env.DEMO_MODE;
+      else process.env.DEMO_MODE = prevDemo;
+      if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = prevDbUrl;
+    }
+  });
 });
